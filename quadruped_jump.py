@@ -5,13 +5,13 @@ from profiles import FootForceProfile
 
 N_LEGS = 4
 N_JOINTS = 3
-
+JUMP_MODE = "TWIST"     # "NORMAL" or "TWIST"
 
 def quadruped_jump():
     # Initialize simulation
     # Feel free to change these options! (except for control_mode and timestep)
     sim_options = SimulationOptions(
-        on_rack=True,  # Whether to suspend the robot in the air (helpful for debugging)
+        on_rack=False,  # Whether to suspend the robot in the air (helpful for debugging)
         render=True,  # Whether to use the GUI visualizer (slower than running in the background)
         record_video=False,  # Whether to record a video to file (needs render=True)
         tracking_camera=True,  # Whether the camera follows the robot (instead of free)
@@ -19,8 +19,8 @@ def quadruped_jump():
     simulator = QuadSimulator(sim_options)
 
     # TODO: set parameters for the foot force profile here
-    force_profile = FootForceProfile(f0=6, f1=1, Fx=100, Fy=0, Fz=150) # FORWARD SLOW
-    # force_profile = FootForceProfile(f0=1, f1=0.5, Fx=0, Fy=50, Fz=100) # LATERAL SLOW
+    #force_profile = FootForceProfile(f0=1, f1=0.5, Fx=100, Fy=0, Fz=150) # FORWARD SLOW
+    force_profile = FootForceProfile(f0=1, f1=0.5, Fx=0, Fy=50, Fz=150) # LATERAL SLOW
 
     # Determine number of jumps to simulate
     n_jumps = 10  # Feel free to change this number
@@ -68,9 +68,9 @@ def quadruped_jump():
         tau += gravity_compensation(simulator)
         
         # If touching the ground, add virtual model
-        on_ground = np.any(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground?
+        on_ground = np.any(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground? 
         if on_ground:
-            tau += virtual_model(simulator,Kvcm=21.7)
+            tau += virtual_model(simulator,Kvcm=500)
             
 
         if steps % 500 == 0:
@@ -90,7 +90,7 @@ def nominal_position(
     # OPTIONAL: add potential controller parameters here (e.g., gains)
     Kp: np.ndarray = np.diag([100.0, 100.0, 100.0]),
     Kd: np.ndarray = np.diag([10.0, 10.0, 10.0]),
-    foot_height: float = 0.25,
+    foot_height: float = 0.3,
     hip_length: float = 0.0838 # simulator.config["link_length_hip"]
 ) -> np.ndarray:
     # All motor torques are in a single array
@@ -118,7 +118,7 @@ def nominal_position(
 def virtual_model(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
-    Kvcm: float = 500.0
+    Kvcm: float = 100.0
 ) -> np.ndarray:
     # All motor torques are in a single array
     tau = np.zeros(N_JOINTS * N_LEGS)
@@ -128,6 +128,7 @@ def virtual_model(
     P = R @ np.array([[ 1,  1, -1, -1], [-1,  1, -1,  1], [ 0,  0,  0,  0]])
     F_vmc = np.zeros((3, 4))
     F_vmc[2, :] = Kvcm * np.array([0, 0, 1]) @ P
+
     ### END ADDED ###
 
     for leg_id in range(N_LEGS):
@@ -182,8 +183,12 @@ def apply_force_profile(
 
         # TODO: compute force profile torques for leg_id
         J, _ = simulator.get_jacobian_and_position(leg_id)
-        tau_i = J.T @ F_leg
+        
+        if JUMP_MODE == "TWIST":
+            if leg_id in [0,2]:
+                F_leg[1] *= -1
 
+        tau_i = J.T @ F_leg
         # Store in torques array
         tau[leg_id * N_JOINTS : leg_id * N_JOINTS + N_JOINTS] = tau_i
 
