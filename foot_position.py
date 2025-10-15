@@ -16,6 +16,7 @@ def test_foot_height():
         'foot_height': [],
         'max_height': [],
         'forward_distance': [],
+        'lateral_deviation': [],
         'stability_score': [],
         'avg_pitch': [],
         'avg_roll': []
@@ -85,6 +86,7 @@ def test_foot_height():
 
         max_height = np.max(positions[:, 2])
         forward_distance = positions[-1, 0] - positions[0, 0]
+        lateral_deviation = np.std(positions[:, 1])  # Y-axis stability
 
         pitch_std = np.std(orientations[:, 1])  # Pitch variation
         roll_std = np.std(orientations[:, 0])   # Roll variation
@@ -97,35 +99,37 @@ def test_foot_height():
         results['foot_height'].append(foot_height)
         results['max_height'].append(max_height)
         results['forward_distance'].append(forward_distance)
+        results['lateral_deviation'].append(lateral_deviation)
         results['stability_score'].append(stability_score)
         results['avg_pitch'].append(avg_pitch)
         results['avg_roll'].append(avg_roll)
         
         print(f"Max height: {max_height:.3f}m")
         print(f"Forward distance: {forward_distance:.3f}m")
+        print(f"Lateral deviation: {lateral_deviation:.3f}m")
         print(f"Stability score: {stability_score:.3f}")
         print(f"Avg pitch: {avg_pitch:.3f} rad ({np.rad2deg(avg_pitch):.1f}°)")
         print(f"Avg roll: {avg_roll:.3f} rad ({np.rad2deg(avg_roll):.1f}°)")
     
         # Plot results
-    fig, axes = plt.subplots(1, 3, figsize=(14, 10))
-    
-    # Plot 1: Max Height vs Foot Height
+    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
+
+    # Plot 1: Forward Distance vs Foot Height
     ax1 = axes[0]
-    ax1.plot(results['foot_height'], results['max_height'], 'bo-', linewidth=2, markersize=8)
+    ax1.plot(results['foot_height'], results['forward_distance'], 'go-', linewidth=2, markersize=8)
     ax1.set_xlabel('Nominal Foot Height (m)', fontsize=12)
-    ax1.set_ylabel('Max Jump Height (m)', fontsize=12)
-    ax1.set_title('Jump Height vs Center of Mass Height', fontsize=14)
+    ax1.set_ylabel('Forward Distance (m)', fontsize=12)
+    ax1.set_title('Forward Distance vs Center of Mass Height', fontsize=14)
     ax1.grid(True, alpha=0.3)
-    
-    # Plot 2: Forward Distance vs Foot Height
+
+    # Plot 2: Lateral Deviation vs Foot Height
     ax2 = axes[1]
-    ax2.plot(results['foot_height'], results['forward_distance'], 'go-', linewidth=2, markersize=8)
+    ax2.plot(results['foot_height'], results['lateral_deviation'], 'bo-', linewidth=2, markersize=8)
     ax2.set_xlabel('Nominal Foot Height (m)', fontsize=12)
-    ax2.set_ylabel('Forward Distance (m)', fontsize=12)
-    ax2.set_title('Forward Distance vs Center of Mass Height', fontsize=14)
+    ax2.set_ylabel('Lateral Deviation (m)', fontsize=12)
+    ax2.set_title('Lateral Deviation vs Center of Mass Height', fontsize=14)
     ax2.grid(True, alpha=0.3)
-    
+
     # Plot 3: Stability Score vs Foot Height
     ax3 = axes[2]
     ax3.plot(results['foot_height'], results['stability_score'], 'ro-', linewidth=2, markersize=8)
@@ -154,12 +158,13 @@ def test_foot_height():
     return results
 
 def test_hip_length():
-    hip_lengths = [0.06, 0.07, 0.0838, 0.10, 0.12, 0.14]
+    hip_lengths = [0.06, 0.07, 0.0838, 0.09, 0.10, 0.12, 0.14]
     
     results = {
         'hip_length': [],
         'max_height': [],
         'forward_distance': [],
+        'lateral_deviation': [],
         'stability_score': [],
         'avg_pitch': [],
         'avg_roll': [],
@@ -260,30 +265,31 @@ def test_hip_length():
         print(f"Avg roll: {avg_roll:.3f} rad ({np.rad2deg(avg_roll):.1f}°)")
     
      # Plot results
-    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
+    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
     
-    # Plot 1: Max Height vs Hip Length
-    ax1 = axes[0, 0]
-    ax1.plot(results['hip_length'], results['max_height'], 'bo-', linewidth=2, markersize=8)
+    
+    # Plot 1: Forward Distance vs Hip Length
+    ax1 = axes[0]
+    ax1.plot(results['hip_length'], results['forward_distance'], 'go-', linewidth=2, markersize=8)
     ax1.set_xlabel('Hip Length (m)', fontsize=12)
-    ax1.set_ylabel('Max Jump Height (m)', fontsize=12)
-    ax1.set_title('Jump Height vs Hip Length', fontsize=14)
+    ax1.set_ylabel('Forward Distance (m)', fontsize=12)
+    ax1.set_title('Forward Distance vs Hip Length', fontsize=14)
     ax1.grid(True, alpha=0.3)
     ax1.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
     ax1.legend()
-    
-    # Plot 2: Forward Distance vs Hip Length
-    ax2 = axes[0, 1]
-    ax2.plot(results['hip_length'], results['forward_distance'], 'go-', linewidth=2, markersize=8)
+
+    # Plot 2: Lateral Deviation vs Hip Length
+    ax2 = axes[1]
+    ax2.plot(results['hip_length'], results['lateral_deviation'], 'co-', linewidth=2, markersize=8)
     ax2.set_xlabel('Hip Length (m)', fontsize=12)
-    ax2.set_ylabel('Forward Distance (m)', fontsize=12)
-    ax2.set_title('Forward Distance vs Hip Length', fontsize=14)
+    ax2.set_ylabel('Lateral Deviation (m)', fontsize=12)
+    ax2.set_title('Y-Axis Stability vs Hip Length', fontsize=14)
     ax2.grid(True, alpha=0.3)
     ax2.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
     ax2.legend()
-    
+
     # Plot 3: Stability Score vs Hip Length
-    ax3 = axes[0, 2]
+    ax3 = axes[2]
     ax3.plot(results['hip_length'], results['stability_score'], 'ro-', linewidth=2, markersize=8)
     ax3.set_xlabel('Hip Length (m)', fontsize=12)
     ax3.set_ylabel('Stability Score', fontsize=12)
@@ -291,38 +297,6 @@ def test_hip_length():
     ax3.grid(True, alpha=0.3)
     ax3.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
     ax3.legend()
-    
-# Plot 4: Lateral Deviation vs Hip Length
-    ax4 = axes[1, 0]
-    ax4.plot(results['hip_length'], results['lateral_deviation'], 'co-', linewidth=2, markersize=8)
-    ax4.set_xlabel('Hip Length (m)', fontsize=12)
-    ax4.set_ylabel('Lateral Deviation (m)', fontsize=12)
-    ax4.set_title('Y-Axis Stability vs Hip Length', fontsize=14)
-    ax4.grid(True, alpha=0.3)
-    ax4.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
-    ax4.legend()
-    
-    # Plot 5: Pitch vs Hip Length
-    ax5 = axes[1, 1]
-    ax5.plot(results['hip_length'], np.rad2deg(results['avg_pitch']), 'mo-', 
-             linewidth=2, markersize=8, label='Avg Pitch')
-    ax5.set_xlabel('Hip Length (m)', fontsize=12)
-    ax5.set_ylabel('Average Absolute Pitch (degrees)', fontsize=12)
-    ax5.set_title('Pitch Stability vs Hip Length', fontsize=14)
-    ax5.legend()
-    ax5.grid(True, alpha=0.3)
-    ax5.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
-    
-    # Plot 6: Roll vs Hip Length
-    ax6 = axes[1, 2]
-    ax6.plot(results['hip_length'], np.rad2deg(results['avg_roll']), 'yo-', 
-             linewidth=2, markersize=8, label='Avg Roll')
-    ax6.set_xlabel('Hip Length (m)', fontsize=12)
-    ax6.set_ylabel('Average Absolute Roll (degrees)', fontsize=12)
-    ax6.set_title('Roll Stability vs Hip Length', fontsize=14)
-    ax6.legend()
-    ax6.grid(True, alpha=0.3)
-    ax6.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
     
     plt.tight_layout()
     plt.savefig('images/hip_length_analysis.png', dpi=150)
@@ -355,4 +329,5 @@ def test_hip_length():
     return results
 
 if __name__== "__main__":
-    results = test_foot_height()
+    # results = test_foot_height()
+    results = test_hip_length()
