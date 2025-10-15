@@ -21,27 +21,23 @@ def quadruped_jump(motion: str = 'forward'):
     simulator = QuadSimulator(sim_options)
 
     # TODO: set parameters for the foot force profile here
-    Kp = np.diag([500.0, 500.0, 300.0])
-    Kd = np.diag([30.0, 30.0, 20.0])
-    Kvcm = 50.0
-    foot_height = 0.3
+    Kp = np.array([500.0, 500.0, 300.0])
+    Kd = np.array([40.0, 40.0, 30.0])
+    Kvmc = 50.0
+
+    # Nominal position parameters (tuned)
+    foot_height = 0.15
     hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=2, f1=1, Fx=50, Fy=0, Fz=100)
-        # MODIFY DEFAULTS IF DESIRED
-        # Kp = np.diag([400.0, 400.0, 400.0])
-        # Kd = np.diag([40.0, 40.0, 40.0])
-        # Kvcm = 21.75
-        # foot_height = 0.35
-        # hip_length = 0.0838
+        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=100)
     elif motion == 'lateral_left':
-        force_profile = FootForceProfile(f0=2, f1=1, Fx=0, Fy=50, Fz=100)
+        force_profile = FootForceProfile(f0=2, f1=0.5, Fx=0, Fy=50, Fz=70)
+        # NEEDS TO TUNE
     elif motion == 'lateral_right':
-        force_profile = FootForceProfile(f0=6, f1=1, Fx=0, Fy=-100, Fz=150)
+        force_profile = FootForceProfile(f0=2, f1=2, Fx=12, Fy=-50, Fz=100)
     elif motion == 'twist_clockwise' or motion == 'twist_counterclockwise':
-        force_profile = FootForceProfile(f0=1, f1=0.5, Fx=0, Fy=50, Fz=100) 
-        Kvcm = 50.0
+        force_profile = FootForceProfile(f0=2, f1=1, Fx=0, Fy=100, Fz=100) 
     else:
         raise ValueError(f"Unknown motion type: {motion}")
     
@@ -57,6 +53,7 @@ def quadruped_jump(motion: str = 'forward'):
     force_data = []
     contacts_data = []
     robot_position = []
+    robot_orientation = []
     current_time = 0.0
     ### END ADDED ###
 
@@ -76,6 +73,7 @@ def quadruped_jump(motion: str = 'forward'):
         force_data.append(force_profile.force().copy())
         contacts_data.append(np.any(simulator.get_foot_contacts()))
         robot_position.append(simulator.get_base_position())
+        robot_orientation.append(simulator.get_base_orientation_roll_pitch_yaw())
         ### END ADDED ###
 
         # Compute torques as motor targets
@@ -95,7 +93,7 @@ def quadruped_jump(motion: str = 'forward'):
         # If touching the ground, add virtual model
         on_ground = np.any(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground?
         if on_ground:
-            tau += virtual_model(simulator, Kvcm)
+            tau += virtual_model(simulator, Kvmc)
             
 
         # Set the motor commands and step the simulation
@@ -106,15 +104,15 @@ def quadruped_jump(motion: str = 'forward'):
     simulator.close()
 
     # OPTIONAL: add additional functions here (e.g., plotting)
-    plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position)
+    plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position, robot_orientation)
 
 def nominal_position(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
-    Kp: np.ndarray = np.diag([100.0, 100.0, 100.0]),
-    Kd: np.ndarray = np.diag([10.0, 10.0, 10.0]),
+    Kp: np.ndarray = np.array([500.0, 500.0, 300.0]),
+    Kd: np.ndarray = np.array([30.0, 30.0, 20.0]),
     foot_height: float = 0.25,
-    hip_length: float = 0.0838 # simulator.config["link_length_hip"] 
+    hip_length: float = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 ) -> np.ndarray:
     # All motor torques are in a single array
     tau = np.zeros(N_JOINTS * N_LEGS)
@@ -131,7 +129,7 @@ def nominal_position(
         J, p = simulator.get_jacobian_and_position(leg_id)
         qd = simulator.get_motor_velocities(leg_id)
         v = J @ qd  
-        tau_i = J.T @ (Kp @ (p_des - p) - Kd @ v)
+        tau_i = J.T @ (Kp * (p_des - p) - Kd * v)
 
         # Store in torques array
         tau[leg_id * N_JOINTS : leg_id * N_JOINTS + N_JOINTS] = tau_i
@@ -141,7 +139,7 @@ def nominal_position(
 def virtual_model(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
-    Kvcm: float = 500.0
+    Kvmc: float = 50.0
 ) -> np.ndarray:
     # All motor torques are in a single array
     tau = np.zeros(N_JOINTS * N_LEGS)
@@ -150,7 +148,7 @@ def virtual_model(
     R = simulator.get_base_orientation_matrix()
     P = R @ np.array([[ 1,  1, -1, -1], [-1,  1, -1,  1], [ 0,  0,  0,  0]])
     F_vmc = np.zeros((3, 4))
-    F_vmc[2, :] = Kvcm * np.array([0, 0, 1]) @ P
+    F_vmc[2, :] = Kvmc * np.array([0, 0, 1]) @ P
     ### END ADDED ###
 
     for leg_id in range(N_LEGS):
@@ -164,7 +162,6 @@ def virtual_model(
 
     return tau
 
-
 def gravity_compensation(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
@@ -174,7 +171,7 @@ def gravity_compensation(
 
     # ADDED ###
     mass = simulator.get_mass()
-    F_gravity_per_leg = np.array([0, 0, mass * 9.81 / N_LEGS])
+    F_gravity_per_leg = np.array([0, 0, -mass * 9.81 / N_LEGS])
     ### END ADDED ###
 
     for leg_id in range(N_LEGS):
@@ -221,9 +218,9 @@ def apply_force_profile(
 
     return tau
 
-def plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position):
+def plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position, robot_orientation):
     force_data = np.array(force_data)
-    fig, axes = plt.subplots(4, 1, figsize=(12, 10))
+    fig, axes = plt.subplots(5, 1, figsize=(15, 10))
     
     # Plot 1: Phase over time
     ax1 = axes[0]
@@ -274,11 +271,23 @@ def plot_force_profile(time_data, phase_data, force_data, contacts_data, force_p
     ax4.legend(loc='upper right')
     ax4.grid(True, alpha=0.3)
 
-    image_dir = 'images'
-    os.makedirs(image_dir, exist_ok=True)
+    ax5 = axes[4]
+    ax5.plot(time_data, np.array(robot_orientation)[:, 0], 'm-', label='Robot Roll', linewidth=2)
+    ax5.plot(time_data, np.array(robot_orientation)[:, 1], 'c-', label='Robot Pitch', linewidth=2)
+    ax5.plot(time_data, np.array(robot_orientation)[:, 2], 'y-', label='Robot Yaw', linewidth=2)
+    ax5.set_xlabel('Time (s)')
+    ax5.set_ylabel('Robot Orientation (rad)')
+    ax5.set_title('Robot Orientation')
+    ax5.legend(loc='upper right')
+    ax5.grid(True, alpha=0.3)
 
+    image_dir = 'images'
+    if not os.path.exists(image_dir):
+        os.makedirs(image_dir)
+        
     plt.tight_layout()
     plt.savefig(os.path.join(image_dir, 'force_profile_analysis.png'), dpi=150)
+    print("Force profile plot saved as 'images/force_profile_analysis.png'")
     plt.show()
 
 if __name__ == "__main__":

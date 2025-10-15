@@ -1,5 +1,6 @@
 import optuna
 import numpy as np
+import argparse
 from functools import partial
 from optuna.trial import Trial
 from env.simulation import QuadSimulator, SimulationOptions
@@ -13,24 +14,22 @@ from quadruped_jump import (
     virtual_model,
 )
 
-
 N_LEGS = 4
 N_JOINTS = 3
 
-
-def quadruped_jump_optimization():
+def quadruped_jump_optimization(motion: str = 'forward'):
     # Initialize simulation
     # Feel free to change these options! (except for control_mode and timestep)
     sim_options = SimulationOptions(
-        on_rack=True,  # Whether to suspend the robot in the air (helpful for debugging)
-        render=True,  # Whether to use the GUI visualizer (slower than running in the background)
+        on_rack=False,  # Whether to suspend the robot in the air (helpful for debugging)
+        render=False,  # Whether to use the GUI visualizer (slower than running in the background)
         record_video=False,  # Whether to record a video to file (needs render=True)
         tracking_camera=True,  # Whether the camera follows the robot (instead of free)
     )
     simulator = QuadSimulator(sim_options)
 
     # Create a maximization problem
-    objective = partial(evaluate_jumping, simulator=simulator)
+    objective = partial(evaluate_jumping, simulator=simulator, motion=motion)
     sampler = optuna.samplers.TPESampler(seed=42)
     study = optuna.create_study(
         study_name="Quadruped Jumping Optimization",
@@ -40,7 +39,7 @@ def quadruped_jump_optimization():
 
     # Run the optimization
     # You can change the number of trials here
-    study.optimize(objective, n_trials=20)
+    study.optimize(objective, n_trials=5)
 
     # Close the simulation
     simulator.close()
@@ -57,12 +56,29 @@ def quadruped_jump_optimization():
         trial.value  # Resulting objective function value
 
 
-def evaluate_jumping(trial: Trial, simulator: QuadSimulator) -> float:
+def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> float:
+
+    Kp = np.array([300.0, 300.0, 500.0])
+    Kd = np.array([30.0, 30.0, 20.0])
+    Kvmc = 50
+    foot_height = 0.3 
+    hip_length = 0.0838
 
     # TODO: pick optimization variables
     # The following function creates an optimization variable with given name and lower and upper bounds
     # You can then plug in the value in your controller
-    variable1 = trial.suggest_float(name="variable1", low=0.0, high=1.0)
+    if motion == 'forward':
+        Fx_variable = trial.suggest_float(name="Fx", low=40.0, high=60.0)
+        Fz_variable = trial.suggest_float(name="Fz", low=80.0, high=100.0)
+        force_profile = FootForceProfile(f0=2, f1=1, Fx=Fx_variable, Fy=0, Fz=Fz_variable)
+    elif motion == 'lateral_left':
+        pass
+    elif motion == 'lateral_right':
+        pass
+    elif motion == 'twist_clockwise' or motion == 'twist_counterclockwise':
+        pass
+    else:
+        raise ValueError(f"Unknown motion type: {motion}")
 
     # Reset the simulation
     simulator.reset()
@@ -71,12 +87,9 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator) -> float:
     sim_options = simulator.options
 
     # Determine number of jumps to simulate
-    n_jumps = 1  # Feel free to change this number
+    n_jumps = 20  # Feel free to change this number
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()  # TODO: determine how long a jump takes
     n_steps = int(n_jumps * jump_duration / sim_options.timestep)
-
-    # TODO: set parameters for the foot force profile here
-    force_profile = FootForceProfile(f0=0, f1=0, Fx=0, Fy=0, Fz=0)
 
     for _ in range(n_steps):
         # Step the oscillator
@@ -85,14 +98,14 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator) -> float:
         # Compute torques as motor targets (reuses your controller functions)
         # OPTIONAL: add potential extra controller parameters here
         tau = np.zeros(N_JOINTS * N_LEGS)
-        tau += nominal_position(simulator)
-        tau += apply_force_profile(simulator, force_profile)
+        tau += nominal_position(simulator, Kp, Kd, foot_height, hip_length)
+        tau += apply_force_profile(simulator, force_profile, motion)
         tau += gravity_compensation(simulator)
 
         # If touching the ground, add virtual model
-        on_ground = True  # TODO: how do we know we're on the ground?
+        on_ground = np.any(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground?
         if on_ground:
-            tau += virtual_model(simulator)
+            tau += virtual_model(simulator, Kvmc)
 
         # Set the motor commands and step the simulation
         simulator.set_motor_targets(tau)
@@ -100,9 +113,18 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator) -> float:
 
     # TODO: implement an objective function and return its value
     # Note: the objective function is maximized!
+    final_base_pos = simulator.get_base_position()
 
-    return 0
+    return final_base_pos[0]  # Maximize forward position NEED TO CHANGE BASED ON MOTION
 
 
 if __name__ == "__main__":
-    quadruped_jump_optimization()
+
+    parser = argparse.ArgumentParser(description='Quadruped jumping simulation with different motion types')
+    parser.add_argument('--motion', 
+                       type=str, 
+                       choices=['forward', 'lateral_left', 'lateral_right', 'twist_clockwise', 'twist_counterclockwise'],
+                       default='forward',
+                       help='Type of motion for the quadruped jump')
+    args = parser.parse_args()
+    quadruped_jump_optimization(motion=args.motion)

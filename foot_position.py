@@ -10,7 +10,7 @@ N_LEGS = 4
 N_JOINTS = 3
 
 def test_foot_height():
-    foot_heights = [0.20, 0.25, 0.30, 0.35, 0.40, 0.45]
+    foot_heights = [0.05, 0.10, 0.15, 0.20, 0.25, 0.30]
 
     results = {
         'foot_height': [],
@@ -36,13 +36,13 @@ def test_foot_height():
         )
         simulator = QuadSimulator(sim_options)
 
-        Kp = np.diag([500.0, 500.0, 300.0])
-        Kd = np.diag([30.0, 30.0, 20.0])
-        Kvcm = 50.0
+        Kp = np.array([500.0, 500.0, 300.0])
+        Kd = np.array([40.0, 40.0, 30.0])
+        Kvmc = 50.0
         hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
         # Force profile for forward jumping
-        force_profile = FootForceProfile(f0=2, f1=1, Fx=50, Fy=0, Fz=100)
+        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=100)
 
         # Simulation parameters
         n_jumps = 15
@@ -73,7 +73,7 @@ def test_foot_height():
 
             on_ground = np.any(simulator.get_foot_contacts())
             if on_ground:
-                tau += virtual_model(simulator, Kvcm)
+                tau += virtual_model(simulator, Kvmc)
             
             simulator.set_motor_targets(tau)
             simulator.step()
@@ -108,10 +108,10 @@ def test_foot_height():
         print(f"Avg roll: {avg_roll:.3f} rad ({np.rad2deg(avg_roll):.1f}°)")
     
         # Plot results
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    fig, axes = plt.subplots(1, 3, figsize=(14, 10))
     
     # Plot 1: Max Height vs Foot Height
-    ax1 = axes[0, 0]
+    ax1 = axes[0]
     ax1.plot(results['foot_height'], results['max_height'], 'bo-', linewidth=2, markersize=8)
     ax1.set_xlabel('Nominal Foot Height (m)', fontsize=12)
     ax1.set_ylabel('Max Jump Height (m)', fontsize=12)
@@ -119,7 +119,7 @@ def test_foot_height():
     ax1.grid(True, alpha=0.3)
     
     # Plot 2: Forward Distance vs Foot Height
-    ax2 = axes[0, 1]
+    ax2 = axes[1]
     ax2.plot(results['foot_height'], results['forward_distance'], 'go-', linewidth=2, markersize=8)
     ax2.set_xlabel('Nominal Foot Height (m)', fontsize=12)
     ax2.set_ylabel('Forward Distance (m)', fontsize=12)
@@ -127,24 +127,12 @@ def test_foot_height():
     ax2.grid(True, alpha=0.3)
     
     # Plot 3: Stability Score vs Foot Height
-    ax3 = axes[1, 0]
+    ax3 = axes[2]
     ax3.plot(results['foot_height'], results['stability_score'], 'ro-', linewidth=2, markersize=8)
     ax3.set_xlabel('Nominal Foot Height (m)', fontsize=12)
     ax3.set_ylabel('Stability Score', fontsize=12)
     ax3.set_title('Stability vs Center of Mass Height', fontsize=14)
     ax3.grid(True, alpha=0.3)
-    
-    # Plot 4: Orientation Angles vs Foot Height
-    ax4 = axes[1, 1]
-    ax4.plot(results['foot_height'], np.rad2deg(results['avg_pitch']), 'mo-', 
-             linewidth=2, markersize=8, label='Avg Pitch')
-    ax4.plot(results['foot_height'], np.rad2deg(results['avg_roll']), 'co-', 
-             linewidth=2, markersize=8, label='Avg Roll')
-    ax4.set_xlabel('Nominal Foot Height (m)', fontsize=12)
-    ax4.set_ylabel('Average Absolute Angle (degrees)', fontsize=12)
-    ax4.set_title('Orientation Stability vs Center of Mass Height', fontsize=14)
-    ax4.legend()
-    ax4.grid(True, alpha=0.3)
     
     plt.tight_layout()
     plt.savefig('images/nominal_position_analysis.png', dpi=150)
@@ -179,7 +167,7 @@ def test_hip_length():
     }
     
     # Use best foot height from previous analysis
-    optimal_foot_height = 0.30
+    optimal_foot_height = 0.15
 
     for hip_length in hip_lengths:
         print(f"\n{'='*50}")
@@ -196,12 +184,12 @@ def test_hip_length():
         )
         simulator = QuadSimulator(sim_options)
 
-        Kp = np.diag([500.0, 500.0, 300.0])
-        Kd = np.diag([30.0, 30.0, 20.0])
-        Kvcm = 50.0
+        Kp = np.array([500.0, 500.0, 300.0])
+        Kd = np.array([40.0, 40.0, 30.0])
+        Kvmc = 50.0
 
         # Force profile for forward jumping
-        force_profile = FootForceProfile(f0=2, f1=1, Fx=50, Fy=0, Fz=100)
+        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=100)
 
         # Simulation parameters
         n_jumps = 15
@@ -232,7 +220,7 @@ def test_hip_length():
 
             on_ground = np.any(simulator.get_foot_contacts())
             if on_ground:
-                tau += virtual_model(simulator, Kvcm)
+                tau += virtual_model(simulator, Kvmc)
             
             simulator.set_motor_targets(tau)
             simulator.step()
@@ -367,4 +355,4 @@ def test_hip_length():
     return results
 
 if __name__== "__main__":
-    results = test_hip_length()
+    results = test_foot_height()
