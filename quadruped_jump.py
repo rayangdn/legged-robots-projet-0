@@ -28,14 +28,14 @@ def quadruped_jump(motion: str = 'forward'):
     hip_length = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=150)
+        force_profile = FootForceProfile(f0=3.5, f1=1, Fx=50, Fy=0, Fz=100)
     elif motion == 'lateral_left':
-        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=0, Fy=50, Fz=130)
+        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=0, Fy=50, Fz=160)
         # NEEDS TO TUNE
     elif motion == 'lateral_right':
         force_profile = FootForceProfile(f0=2, f1=2, Fx=12, Fy=-50, Fz=100)
     elif motion == 'twist_clockwise' or motion == 'twist_counterclockwise':
-        force_profile = FootForceProfile(f0=2, f1=1, Fx=0, Fy=100, Fz=100) 
+        force_profile = FootForceProfile(f0=1.5, f1=1.6, Fx=0, Fy=100, Fz=100) 
     else:
         raise ValueError(f"Unknown motion type: {motion}")
     
@@ -44,6 +44,7 @@ def quadruped_jump(motion: str = 'forward'):
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()  # TODO: determine how long a jump takes
     total_time = (n_jumps + 0.5) * jump_duration  
     n_steps = int(total_time / sim_options.timestep)
+
     #n_steps = int(n_jumps * jump_duration / sim_options.timestep)
     ### n_steps = int(n_jumps * jump_duration / sim_options.timestep)
     
@@ -495,7 +496,7 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
     elif motion == 'lateral_right':
         default_params.update({'Fx': 0, 'Fy': -50, 'Fz': 100})
     elif motion in ['twist_clockwise', 'twist_counterclockwise']:
-        default_params.update({'f0': 2, 'f1': 0.6, 'Fx': 0, 'Fy': 120, 'Fz': 150})
+        default_params.update({'Fx': 0, 'Fy': 50, 'Fz': 100})
 
     # Override swept param again just in case
     default_params[param_name] = param_value
@@ -514,7 +515,7 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
     time_data, phase_data, force_data, contacts_data = [], [], [], []
     current_time = 0.0
 
-    # ✅ MAIN LOOP
+    # MAIN LOOP
     for step in range(n_steps):
         if not simulator.is_connected():
             break
@@ -547,7 +548,7 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
         simulator.set_motor_targets(tau)
         simulator.step()
 
-    # ✅ Close sim AFTER all data collected
+    # Close sim AFTER all data collected
     simulator.close()
 
     # Convert data to numpy arrays
@@ -558,15 +559,30 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
     if len(robot_position) == 0:
         raise RuntimeError("Simulation returned no position data — check if PyBullet initialized properly.")
 
-    # Compute metrics
+    # Compute metrics based on motion type
     initial_position = robot_position[0]
     final_position = robot_position[-1]
-    forward_distance = final_position[0] - initial_position[0]
-    lateral_distance = final_position[1] - initial_position[1]
-    yaw_change = np.degrees(robot_orientation[-1, 2] - robot_orientation[0, 2])
+    
+    if motion in ['twist_clockwise', 'twist_counterclockwise']:
+        # For twist: distance from center AFTER all jumps (using final position)
+        distance_from_center = np.sqrt(final_position[0]**2 + final_position[1]**2)
+        yaw_first_jump = calculate_first_jump_yaw(time_data, robot_orientation, force_profile)
+        
+        print(f"\n=== Twist Motion Results ===")
+        print(f"Final position: ({final_position[0]:.3f}, {final_position[1]:.3f}) m")
+        print(f"Distance from center after all jumps: {distance_from_center:.3f} m")
+        
+        forward_distance = distance_from_center  # Repurpose this field
+        lateral_distance = yaw_first_jump  # Repurpose this field
+        yaw_change = np.degrees(robot_orientation[-1, 2] - robot_orientation[0, 2])  # Total yaw
+    else:
+        # Standard displacement for forward/lateral
+        forward_distance = final_position[0] - initial_position[0]
+        lateral_distance = final_position[1] - initial_position[1]
+        yaw_change = np.degrees(robot_orientation[-1, 2] - robot_orientation[0, 2])
 
     # Compute stability score
-    stability_score = calculate_stability_score(time_data, robot_orientation, force_profile)
+    stability_score = calculate_stability_score(time_data, robot_orientation, robot_position, force_profile, motion)
 
     return (
         forward_distance,
@@ -583,41 +599,135 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
     )
 
 
-
-def calculate_stability_score(time_data, robot_orientation, force_profile):
-    """Calculate overall stability score (σ) for the entire simulation.
+def calculate_first_jump_yaw(time_data, robot_orientation, force_profile):
+    """Calculate yaw change during the first jump only
     
     Args:
         time_data: Array of time values
         robot_orientation: Array of robot orientations [roll, pitch, yaw]
-        force_profile: FootForceProfile object (kept for consistency)
+        force_profile: FootForceProfile object
     
     Returns:
-        Single stability score (σ_total) for the whole simulation
+        Yaw change in degrees for the first jump
     """
-    # Extract roll, pitch, and yaw data
+    jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()
+    jump_duration  = 1.5 * jump_duration  
+
+     # Find indices for first jump (from start to end of first jump cycle) # Find indices for first jump (from start to end of first jump cycle) # Find indices for first jump (from start to end of first jump cycle)
+    # Find indices for first jump (from start to end of first jump cycle)
+    first_jump_end_idx = np.where(time_data >= jump_duration)[0]
+    
+    if len(first_jump_end_idx) == 0:
+        # If simulation didn't complete first jump, use all data
+        first_jump_end_idx = len(robot_orientation) - 1
+    else:
+        first_jump_end_idx = first_jump_end_idx[0]
+    
+    # Yaw at start and end of first jump
+    yaw_start = robot_orientation[0, 2]
+    yaw_end = robot_orientation[first_jump_end_idx, 2]
+    
+    # Calculate yaw change (unwrap to handle discontinuities)
+    yaw_change = np.degrees(yaw_end - yaw_start)
+    
+    print(f"First jump yaw change: {yaw_change:.2f}° (from t=0 to t={time_data[first_jump_end_idx]:.2f}s)")
+    
+    return yaw_change
+
+
+def calculate_stability_score(time_data, robot_orientation, robot_position, force_profile, motion):
+    """
+    Calculate stability score based on motion type.
+    
+    For twist motions: Prioritize positional stability (drift) and consistency 
+    of the yaw change per jump, ignoring the magnitude of the rotation achieved.
+    """
     roll = robot_orientation[:, 0]
     pitch = robot_orientation[:, 1]
-    yaw = robot_orientation[:, 2] if robot_orientation.shape[1] > 2 else np.zeros_like(roll)
+    yaw = robot_orientation[:, 2]
     
-    # Compute standard deviations for the entire simulation
-    sigma_roll = np.sqrt(np.mean(roll**2))
-    sigma_pitch = np.sqrt(np.mean(pitch**2))
-    sigma_yaw = np.sqrt(np.mean(yaw**2))
-    
-    # Combined total deviation (vector magnitude)
-    sigma_total = np.sqrt(sigma_roll**2 + sigma_pitch**2 + sigma_yaw**2)
-    stability = 1/(1+ sigma_pitch + sigma_roll + sigma_yaw)
-    
-    print("\n=== Stability Analysis (Sigma per Simulation) ===")
-    print(f"σ_roll  = {sigma_roll:.4f} rad")
-    print(f"σ_pitch = {sigma_pitch:.4f} rad")
-    print(f"σ_yaw   = {sigma_yaw:.4f} rad")
-    print(f"σ_total = {sigma_total:.4f} rad\n")
-    print(f"Stability = {stability:.4f} \n")
-    
-    return stability
+    if motion in ['twist_clockwise', 'twist_counterclockwise']:
+        
+        # 1. Final positional drift from origin (STABLE POSITION METRIC)
+        final_position_xy = robot_position[-1, :2]
+        final_drift = np.sqrt(np.sum(final_position_xy**2))
+        
+        # 2. Average drift throughout simulation (STABLE POSITION METRIC)
+        positions_xy = robot_position[:, :2]
+        distances_from_origin = np.sqrt(np.sum(positions_xy**2, axis=1))
+        avg_drift = np.mean(distances_from_origin)
+        
+# 3. Yaw consistency (CONSISTENCY METRIC)
+        jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()
+        jump_duration = jump_duration * 1.5
+        n_jumps = int(time_data[-1] / jump_duration)
+        
+        # -----------------------------
+        # 🚩 CRITICAL FIX: UNWRAP YAW DATA 🚩
+        # This converts the raw yaw from (-pi, pi) to a continuous signal, 
+        # so the standard deviation reflects true rate inconsistency, not wrap-arounds.
+        # -----------------------------
+        yaw_unwrapped = np.unwrap(yaw)
+        
+        yaw_per_jump = []
+        for jump_num in range(n_jumps):
+            t_start = jump_num * jump_duration
+            t_end = (jump_num + 1) * jump_duration
+            jump_indices = np.where((time_data >= t_start) & (time_data < t_end))[0]
+            
+            if len(jump_indices) > 1:
+                # Use the UNWRAPPED yaw for the change calculation
+                yaw_change = yaw_unwrapped[jump_indices[-1]] - yaw_unwrapped[jump_indices[0]]
+                # Use the absolute change (we only care about magnitude consistency)
+                yaw_per_jump.append(np.abs(yaw_change))
+        
+        yaw_per_jump_abs = np.array(yaw_per_jump)
+        
+        # Standard deviation of yaw per jump (in radians)
+        yaw_std = np.std(yaw_per_jump_abs) if len(yaw_per_jump_abs) > 0 else 0
+        yaw_avg_abs = np.mean(yaw_per_jump_abs) if len(yaw_per_jump_abs) > 0 else 0
+        
+        # 4. Roll/pitch stability (ORIENTATION STABILITY METRIC)
+        sigma_roll = np.std(roll)
+        sigma_pitch = np.std(pitch)
 
+        # Combined stability score
+        final_drift_penalty = final_drift        # meters (Position Stability)
+        avg_drift_penalty = avg_drift            # meters (Position Stability)
+        yaw_inconsistency_penalty = yaw_std      # radians std dev (Consistency)
+        orientation_penalty = sigma_roll + sigma_pitch # radians std dev (Orientation Stability)
+        
+        # Final weights prioritize positional stability (drift)
+        stability = 1.0 / (1.0 + 
+                   1*avg_drift_penalty +
+                   0.2*final_drift_penalty +
+                   0.2*yaw_inconsistency_penalty +
+                   0.5*orientation_penalty)
+        
+        print("\n=== Twist Stability Analysis (Consistency & Position Focus) ===")
+        print(f"Final drift from origin: {final_drift:.4f} m")
+        print(f"Average drift during simulation: {avg_drift:.4f} m")
+        print(f"Avg |Yaw change| per jump: {np.degrees(yaw_avg_abs):.2f}°")
+        print(f"Yaw consistency (std dev): {np.degrees(yaw_std):.2f}°")
+        print(f"σ_roll  = {sigma_roll:.4f} rad")
+        print(f"σ_pitch = {sigma_pitch:.4f} rad")
+        print(f"Stability score: {stability:.4f}\n")
+        print(f"YAWWWW = {yaw_avg_abs:.4f}\n")
+        
+    else:
+        # For forward/lateral: standard stability based on roll/pitch
+        sigma_roll = np.sqrt(np.mean(roll**2))
+        sigma_pitch = np.sqrt(np.mean(pitch**2))
+        sigma_yaw = np.sqrt(np.mean(yaw**2))
+        
+        stability = 1.0 / (1.0 + sigma_pitch + sigma_roll + sigma_yaw)
+        
+        print("\n=== Stability Analysis ===")
+        print(f"σ_roll  = {sigma_roll:.4f} rad")
+        print(f"σ_pitch = {sigma_pitch:.4f} rad")
+        print(f"σ_yaw   = {sigma_yaw:.4f} rad")
+        print(f"Stability = {stability:.4f}\n")
+    return stability
 
 
 def run_parameter_sweep(param_name='Fx', motion='forward'):
@@ -632,22 +742,23 @@ def run_parameter_sweep(param_name='Fx', motion='forward'):
     if param_name == 'Fx':
         param_values = np.arange(100, 200, 10)
     elif param_name == 'Fy':
-        param_values = np.arange(0, 110, 10)
+        param_values = np.arange(50, 190, 10)
     elif param_name == 'Fz':
-        param_values = np.arange(100, 200, 10)
+        param_values = np.arange(100, 145, 5)
     elif param_name == 'f0':
-        param_values = np.arange(1, 2.75, 0.25)
+        param_values = np.arange(1, 5, 0.5)
     elif param_name == 'f1':
-        param_values = np.arange(0.2, 3.2, 0.2)
+        param_values = np.arange(0.8, 1.7, 0.1)
     else:
         raise ValueError(f"Unknown parameter: {param_name}")
     
     # Arrays to store results
     results = {
         'param_name': param_name,
+        'motion': motion,
         'param_values': [],
-        'forward_displacement': [],
-        'lateral_displacement': [],
+        'forward_displacement': [],  # For twist: distance from center
+        'lateral_displacement': [],  # For twist: first jump yaw
         'yaw_change': [],
         'stability_score': []
     }
@@ -659,23 +770,13 @@ def run_parameter_sweep(param_name='Fx', motion='forward'):
         print(f"{'='*60}")
         
         # Run simulation and get results
-        (
-        forward_disp,
-        lateral_disp,
-        yaw_change,
-        stability,
-        time_data,
-        phase_data,
-        force_data,
-        contacts_data,
-        robot_position,
-        robot_orientation,
-        force_profile
-    ) = quadruped_jump_sweep(
-        param_name=param_name, 
-        param_value=param_value,
-        motion=motion
-    )
+        (forward_disp, lateral_disp, yaw_change, stability,
+         time_data, phase_data, force_data, contacts_data,
+         robot_position, robot_orientation, force_profile) = quadruped_jump_sweep(
+            param_name=param_name, 
+            param_value=param_value,
+            motion=motion
+        )
         
         # Store results
         results['param_values'].append(param_value)
@@ -683,23 +784,18 @@ def run_parameter_sweep(param_name='Fx', motion='forward'):
         results['lateral_displacement'].append(lateral_disp)
         results['yaw_change'].append(yaw_change)
         results['stability_score'].append(stability)
-
-        plot_force_profile(
-        time_data,
-        phase_data,
-        force_data,
-        contacts_data,
-        force_profile,
-        robot_position,
-        robot_orientation
-    )
     
     # Print summary
     print("\n" + "="*60)
     print("PARAMETER SWEEP RESULTS")
     print("="*60)
-    print(f"{param_name:<15} {'Forward X (m)':<15} {'Lateral Y (m)':<15} {'Yaw (°)':<15} {'Stability (σ)':<15}")
-    print("-"*60)
+    
+    if motion in ['twist_clockwise', 'twist_counterclockwise']:
+        print(f"{param_name:<15} {'Drift (m)':<15} {'1st Yaw(°)':<15} {'Total Yaw(°)':<15} {'Stability':<15}")
+    else:
+        print(f"{param_name:<15} {'Forward X (m)':<15} {'Lateral Y (m)':<15} {'Yaw (°)':<15} {'Stability':<15}")
+    
+    print("-"*75)
     for i in range(len(results['param_values'])):
         print(f"{results['param_values'][i]:<15.2f} {results['forward_displacement'][i]:<15.3f} "
               f"{results['lateral_displacement'][i]:<15.3f} {results['yaw_change'][i]:<15.2f} "
@@ -713,52 +809,48 @@ def run_parameter_sweep(param_name='Fx', motion='forward'):
 
 def plot_parameter_sweep(results):
     """Plot the results of parameter sweep"""
-    fig, axes = plt.subplots(4, 1, figsize=(10, 12))
-    
     param_name = results['param_name']
+    motion = results['motion']
     param_values = results['param_values']
     
-    # Forward displacement vs parameter
-    ax1 = axes[0]
-    ax1.plot(param_values, results['forward_displacement'], 'o-b', linewidth=2, markersize=8)
-    ax1.set_xlabel(f'{param_name}')
-    ax1.set_ylabel('Forward Displacement (m)')
-    ax1.set_title(f'Forward Displacement vs {param_name}')
-    ax1.grid(True, alpha=0.3)
+    fig, axes = plt.subplots(2, 1, figsize=(6, 5), sharex=True, constrained_layout=True)
     
-    # Lateral displacement vs parameter
+    # Plot 1: Displacement
+    ax1 = axes[0]
+    if motion in ['twist_clockwise', 'twist_counterclockwise']:
+        ax1.plot(param_values, results['forward_displacement'], 'o-b', linewidth=2, markersize=6, label='Drift from Center')
+        
+        ax1.plot(param_values, results['stability_score'], 'o-m', linewidth=2, markersize=6, label='stability')
+        ax1.set_ylabel('Stability / Drift (m) ', fontsize=10)
+    else:
+        ax1.plot(param_values, results['forward_displacement'], 'o-b', linewidth=2, markersize=6, label='Forward (X)')
+        ax1.plot(param_values, results['lateral_displacement'], 'o-r', linewidth=2, markersize=6, label='Lateral (Y)')
+        ax1.set_ylabel('Displacement (m)', fontsize=10)
+    
+    ax1.set_title(f'Performance vs {param_name}', fontsize=11)
+    ax1.grid(True, alpha=0.3)
+    ax1.legend(fontsize=8, loc='best')
+    
+    # Plot 2: Stability
     ax2 = axes[1]
-    ax2.plot(param_values, results['lateral_displacement'], 'o-r', linewidth=2, markersize=8)
-    ax2.set_xlabel(f'{param_name}')
-    ax2.set_ylabel('Lateral Displacement (m)')
-    ax2.set_title(f'Lateral Displacement vs {param_name}')
+    if motion in ['twist_clockwise', 'twist_counterclockwise']:
+        ax2.plot(param_values, results['lateral_displacement'], 'o-r', linewidth=2, markersize=6, label='1st Jump Yaw (°)')
+        ax2.set_xlabel(f'{param_name}', fontsize=10)
+        ax2.set_ylabel('Yaw', fontsize=10)
+    else:
+        ax2.plot(param_values, results['stability_score'], 'o-m', linewidth=2, markersize=6)
+        ax2.set_xlabel(f'{param_name}', fontsize=10)
+        ax2.set_ylabel('Stability', fontsize=10)
     ax2.grid(True, alpha=0.3)
     
-    # Yaw change vs parameter
-    ax3 = axes[2]
-    ax3.plot(param_values, results['yaw_change'], 'o-g', linewidth=2, markersize=8)
-    ax3.set_xlabel(f'{param_name}')
-    ax3.set_ylabel('Yaw Change (°)')
-    ax3.set_title(f'Yaw Change vs {param_name}')
-    ax3.grid(True, alpha=0.3)
-    
-    # Stability score vs parameter
-    ax4 = axes[3]
-    ax4.plot(param_values, results['stability_score'], 'o-m', linewidth=2, markersize=8)
-    ax4.set_xlabel(f'{param_name}')
-    ax4.set_ylabel('Stability Score')
-    ax4.set_title(f'Stability Score vs {param_name}')
-    ax4.grid(True, alpha=0.3)
-    
-    plt.tight_layout()
+    plt.tight_layout(pad=0.8, h_pad=0.5)
     
     image_dir = 'images'
     if not os.path.exists(image_dir):
         os.makedirs(image_dir)
-    plt.savefig(os.path.join(image_dir, f'parameter_sweep_{param_name}.png'), dpi=150)
-    print(f"\nParameter sweep plot saved as 'images/parameter_sweep_{param_name}.png'")
+    plt.savefig(os.path.join(image_dir, f'parameter_sweep_{param_name}_{motion}.png'), dpi=150)
+    print(f"\nParameter sweep plot saved as 'images/parameter_sweep_{param_name}_{motion}.png'")
     plt.show()
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Quadruped jumping simulation with parameter sweep')
     parser.add_argument('--motion', 
