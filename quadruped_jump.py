@@ -23,30 +23,28 @@ def quadruped_jump(motion: str = 'forward'):
     # TODO: set parameters for the foot force profile here
     Kp = np.array([500.0, 500.0, 300.0])
     Kd = np.array([40.0, 40.0, 30.0])
-    Kvcm = 50
-
-    # Nominal position parameters (tuned)
+    Kvmc = 50 
     foot_height = 0.15
     hip_length = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1, f1=2, Fx=80, Fy=0, Fz=130)
-        # MODIFY DEFAULTS PARAMS IF DESIRED
+        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=150)
     elif motion == 'lateral_left':
-        force_profile = FootForceProfile(f0=1, f1=1, Fx=0, Fy=60, Fz=150)
-        Kvcm= 50
+        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=0, Fy=50, Fz=130)
+        # NEEDS TO TUNE
     elif motion == 'lateral_right':
-        force_profile = FootForceProfile(f0=1, f1=1, Fx=5, Fy=-60, Fz=130)
+        force_profile = FootForceProfile(f0=2, f1=2, Fx=12, Fy=-50, Fz=100)
     elif motion == 'twist_clockwise' or motion == 'twist_counterclockwise':
-        force_profile = FootForceProfile(f0=2, f1=0.6, Fx=0, Fy=  120, Fz=150) 
+        force_profile = FootForceProfile(f0=2, f1=1, Fx=0, Fy=100, Fz=100) 
     else:
         raise ValueError(f"Unknown motion type: {motion}")
     
     # Determine number of jumps to simulate
-    n_jumps = 5  # Feel free to change this number
+    n_jumps = 15  # Feel free to change this number
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()  # TODO: determine how long a jump takes
     total_time = (n_jumps + 0.5) * jump_duration  
     n_steps = int(total_time / sim_options.timestep)
+    #n_steps = int(n_jumps * jump_duration / sim_options.timestep)
     ### n_steps = int(n_jumps * jump_duration / sim_options.timestep)
     
     ### ADDED ###
@@ -97,7 +95,7 @@ def quadruped_jump(motion: str = 'forward'):
         # If touching the ground, add virtual model
         on_ground = np.any(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground? 
         if on_ground:
-            tau += virtual_model(simulator, Kvcm)
+            tau += virtual_model(simulator, Kvmc)
             
 
         # Set the motor commands and step the simulation
@@ -111,12 +109,11 @@ def quadruped_jump(motion: str = 'forward'):
     plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position, robot_orientation)
 
 
-
 def nominal_position(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
-    Kp: np.ndarray = np.array([100.0, 100.0, 100.0]),
-    Kd: np.ndarray = np.array([10.0, 10.0, 10.0]),
+    Kp: np.ndarray = np.array([500.0, 500.0, 300.0]),
+    Kd: np.ndarray = np.array([30.0, 30.0, 20.0]),
     foot_height: float = 0.25,
     hip_length: float = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 ) -> np.ndarray:
@@ -145,7 +142,7 @@ def nominal_position(
 def virtual_model(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
-    Kvcm: float = 100.0
+    Kvmc: float = 50.0
 ) -> np.ndarray:
     # All motor torques are in a single array
     tau = np.zeros(N_JOINTS * N_LEGS)
@@ -154,8 +151,7 @@ def virtual_model(
     R = simulator.get_base_orientation_matrix()
     P = R @ np.array([[ 1,  1, -1, -1], [-1,  1, -1,  1], [ 0,  0,  0,  0]])
     F_vmc = np.zeros((3, 4))
-    F_vmc[2, :] = Kvcm * np.array([0, 0, 1]) @ P
-
+    F_vmc[2, :] = Kvmc * np.array([0, 0, 1]) @ P
     ### END ADDED ###
 
     for leg_id in range(N_LEGS):
@@ -169,7 +165,6 @@ def virtual_model(
 
     return tau
 
-
 def gravity_compensation(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
@@ -179,7 +174,7 @@ def gravity_compensation(
 
     # ADDED ###
     mass = simulator.get_mass()
-    F_gravity_per_leg = np.array([0, 0, - mass * 9.81 / N_LEGS])
+    F_gravity_per_leg = np.array([0, 0, -mass * 9.81 / N_LEGS])
     ### END ADDED ###
 
     for leg_id in range(N_LEGS):
@@ -334,7 +329,24 @@ def plot_force_profile(time_data, phase_data, force_data, contacts_data, force_p
     if not os.path.exists(image_dir):
         os.makedirs(image_dir)
         
+
+    ax5 = axes[4]
+    ax5.plot(time_data, np.array(robot_orientation)[:, 0], 'm-', label='Robot Roll', linewidth=2)
+    ax5.plot(time_data, np.array(robot_orientation)[:, 1], 'c-', label='Robot Pitch', linewidth=2)
+    ax5.plot(time_data, np.array(robot_orientation)[:, 2], 'y-', label='Robot Yaw', linewidth=2)
+    ax5.set_xlabel('Time (s)')
+    ax5.set_ylabel('Robot Orientation (rad)')
+    ax5.set_title('Robot Orientation')
+    ax5.legend(loc='upper right')
+    ax5.grid(True, alpha=0.3)
+
+    image_dir = 'images'
+    if not os.path.exists(image_dir):
+        os.makedirs(image_dir)
+        
     plt.tight_layout()
+    plt.savefig(os.path.join(image_dir, 'force_profile_analysis.png'), dpi=150)
+    print("Force profile plot saved as 'images/force_profile_analysis.png'")
     plt.savefig(os.path.join(image_dir, 'force_profile_analysis.png'), dpi=150)
     print("Force profile plot saved as 'images/force_profile_analysis.png'")
     plt.show()
@@ -396,7 +408,7 @@ def run_parameter_sweep(param_name='Fx', motion='forward'):
     
     # Define parameter ranges based on parameter name
     if param_name == 'Fx':
-        param_values = np.arange(100, 200, 10)  # 0, 10, 20, ..., 100
+        param_values = np.arange(100, 150, 10)  # 0, 10, 20, ..., 100
     elif param_name == 'Fy':
         param_values = np.arange(0, 110, 10)  # 0, 10, 20, ..., 100
     elif param_name == 'Fz':
@@ -453,18 +465,12 @@ def run_parameter_sweep(param_name='Fx', motion='forward'):
 
 
 def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
-    """Modified quadruped_jump that returns displacement values instead of plotting
+    """Modified quadruped_jump that returns displacement values instead of plotting"""
     
-    Args:
-        param_name: Name of parameter to vary ('Fx', 'Fy', 'Fz', 'f0', 'f1')
-        param_value: Value of the parameter
-        motion: Type of motion
-    """
-    
-    # Initialize simulation with render=False for speed
+    # Initialize simulation
     sim_options = SimulationOptions(
         on_rack=False,
-        render=False,  # Turn off rendering for faster batch processing
+        render=False,
         record_video=False,
         tracking_camera=True,
     )
@@ -473,106 +479,241 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
     # Controller parameters
     Kp = np.array([500.0, 500.0, 300.0])
     Kd = np.array([40.0, 40.0, 30.0])
-    Kvcm = 50
+    Kvmc = 50
     foot_height = 0.15
     hip_length = 0.0838
 
-    # Default force profile parameters
-    default_params = {
-        'f0': 1,
-        'f1': 1,
-        'Fx': 80,
-        'Fy': 0,
-        'Fz': 130
-    }
-    
-    # Update the parameter being swept
+    # Default force profile
+    default_params = {'f0': 1.5, 'f1': 1, 'Fx': 50, 'Fy': 0, 'Fz': 100}
     default_params[param_name] = param_value
-    
-    # Adjust defaults based on motion type
+
+    # Adjust for motion type
     if motion == 'forward':
-        default_params.setdefault('Fx', 80)
-        default_params.setdefault('Fy', 0)
-        default_params.setdefault('Fz', 130)
+        default_params.update({'Fx': 50, 'Fy': 0, 'Fz': 100})
     elif motion == 'lateral_left':
-        default_params.setdefault('Fx', 0)
-        default_params.setdefault('Fy', 60)
-        default_params.setdefault('Fz', 150)
-        Kvcm = 50
+        default_params.update({'Fx': 0, 'Fy': 50, 'Fz': 100})
     elif motion == 'lateral_right':
-        default_params.setdefault('Fx', 5)
-        default_params.setdefault('Fy', -60)
-        default_params.setdefault('Fz', 130)
+        default_params.update({'Fx': 0, 'Fy': -50, 'Fz': 100})
     elif motion in ['twist_clockwise', 'twist_counterclockwise']:
-        default_params.setdefault('f0', 2)
-        default_params.setdefault('f1', 0.6)
-        default_params.setdefault('Fx', 0)
-        default_params.setdefault('Fy', 120)
-        default_params.setdefault('Fz', 150)
-    
-    # Override with the swept parameter
+        default_params.update({'f0': 2, 'f1': 0.6, 'Fx': 0, 'Fy': 120, 'Fz': 150})
+
+    # Override swept param again just in case
     default_params[param_name] = param_value
-    
+
     # Create force profile
-    force_profile = FootForceProfile(
-        f0=default_params['f0'],
-        f1=default_params['f1'],
-        Fx=default_params['Fx'],
-        Fy=default_params['Fy'],
-        Fz=default_params['Fz']
-    )
-    
-    # Simulation parameters
+    force_profile = FootForceProfile(**default_params)
+
+    # Simulation time
     n_jumps = 15
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()
     total_time = (n_jumps + 0.5) * jump_duration
     n_steps = int(total_time / sim_options.timestep)
-    
-    # Data collection
-    robot_position = []
-    robot_orientation = []
 
-    for steps in range(n_steps):
+    # Data collection
+    robot_position, robot_orientation = [], []
+    time_data, phase_data, force_data, contacts_data = [], [], [], []
+    current_time = 0.0
+
+    # ✅ MAIN LOOP
+    for step in range(n_steps):
         if not simulator.is_connected():
             break
 
+        # Step force profile
         force_profile.step(sim_options.timestep)
-        robot_position.append(simulator.get_base_position())
-        robot_orientation.append(simulator.get_base_orientation_roll_pitch_yaw())
+        current_time += sim_options.timestep
+
+        # Log data safely
+        time_data.append(current_time)
+        phase_data.append(force_profile.phase())
+        force_data.append(force_profile.force().copy())
+
+        if simulator.is_connected():
+            robot_position.append(simulator.get_base_position())
+            robot_orientation.append(simulator.get_base_orientation_roll_pitch_yaw())
+            contacts_data.append(np.any(simulator.get_foot_contacts()))
+        else:
+            break
 
         # Compute torques
         tau = np.zeros(N_JOINTS * N_LEGS)
         tau += nominal_position(simulator, Kp, Kd, foot_height, hip_length)
         tau += apply_force_profile(simulator, force_profile, motion)
         tau += gravity_compensation(simulator)
-        
-        on_ground = np.any(simulator.get_foot_contacts())
-        if on_ground:
-            tau += virtual_model(simulator, Kvcm)
+
+        if np.any(simulator.get_foot_contacts()):
+            tau += virtual_model(simulator, Kvmc)
 
         simulator.set_motor_targets(tau)
         simulator.step()
 
-    # Close simulation
+    # ✅ Close sim AFTER all data collected
     simulator.close()
 
-    # Calculate results
+    # Convert data to numpy arrays
     robot_position = np.array(robot_position)
     robot_orientation = np.array(robot_orientation)
-    
+    time_data = np.array(time_data)
+
+    if len(robot_position) == 0:
+        raise RuntimeError("Simulation returned no position data — check if PyBullet initialized properly.")
+
+    # Compute metrics
     initial_position = robot_position[0]
     final_position = robot_position[-1]
-    
     forward_distance = final_position[0] - initial_position[0]
     lateral_distance = final_position[1] - initial_position[1]
     yaw_change = np.degrees(robot_orientation[-1, 2] - robot_orientation[0, 2])
+
+    # Compute stability score
+    stability_score = calculate_stability_score(time_data, robot_orientation, force_profile)
+
+    return (
+        forward_distance,
+        lateral_distance,
+        yaw_change,
+        stability_score,
+        time_data,
+        phase_data,
+        force_data,
+        contacts_data,
+        robot_position,
+        robot_orientation,
+        force_profile
+    )
+
+
+
+def calculate_stability_score(time_data, robot_orientation, force_profile):
+    """Calculate overall stability score (σ) for the entire simulation.
     
-    return forward_distance, lateral_distance, yaw_change
+    Args:
+        time_data: Array of time values
+        robot_orientation: Array of robot orientations [roll, pitch, yaw]
+        force_profile: FootForceProfile object (kept for consistency)
+    
+    Returns:
+        Single stability score (σ_total) for the whole simulation
+    """
+    # Extract roll, pitch, and yaw data
+    roll = robot_orientation[:, 0]
+    pitch = robot_orientation[:, 1]
+    yaw = robot_orientation[:, 2] if robot_orientation.shape[1] > 2 else np.zeros_like(roll)
+    
+    # Compute standard deviations for the entire simulation
+    sigma_roll = np.sqrt(np.mean(roll**2))
+    sigma_pitch = np.sqrt(np.mean(pitch**2))
+    sigma_yaw = np.sqrt(np.mean(yaw**2))
+    
+    # Combined total deviation (vector magnitude)
+    sigma_total = np.sqrt(sigma_roll**2 + sigma_pitch**2 + sigma_yaw**2)
+    stability = 1/(1+ sigma_pitch + sigma_roll + sigma_yaw)
+    
+    print("\n=== Stability Analysis (Sigma per Simulation) ===")
+    print(f"σ_roll  = {sigma_roll:.4f} rad")
+    print(f"σ_pitch = {sigma_pitch:.4f} rad")
+    print(f"σ_yaw   = {sigma_yaw:.4f} rad")
+    print(f"σ_total = {sigma_total:.4f} rad\n")
+    print(f"Stability = {stability:.4f} \n")
+    
+    return stability
+
+
+
+def run_parameter_sweep(param_name='Fx', motion='forward'):
+    """Run multiple simulations with varying parameter values and collect displacement data
+    
+    Args:
+        param_name: Parameter to vary ('Fx', 'Fy', 'Fz', 'f0', 'f1')
+        motion: Type of motion ('forward', 'lateral_left', etc.)
+    """
+    
+    # Define parameter ranges based on parameter name
+    if param_name == 'Fx':
+        param_values = np.arange(100, 200, 10)
+    elif param_name == 'Fy':
+        param_values = np.arange(0, 110, 10)
+    elif param_name == 'Fz':
+        param_values = np.arange(100, 200, 10)
+    elif param_name == 'f0':
+        param_values = np.arange(1, 2.75, 0.25)
+    elif param_name == 'f1':
+        param_values = np.arange(0.2, 3.2, 0.2)
+    else:
+        raise ValueError(f"Unknown parameter: {param_name}")
+    
+    # Arrays to store results
+    results = {
+        'param_name': param_name,
+        'param_values': [],
+        'forward_displacement': [],
+        'lateral_displacement': [],
+        'yaw_change': [],
+        'stability_score': []
+    }
+    
+    # Run simulation for each parameter value
+    for param_value in param_values:
+        print(f"\n{'='*60}")
+        print(f"Running simulation with {param_name} = {param_value:.2f} ")
+        print(f"{'='*60}")
+        
+        # Run simulation and get results
+        (
+        forward_disp,
+        lateral_disp,
+        yaw_change,
+        stability,
+        time_data,
+        phase_data,
+        force_data,
+        contacts_data,
+        robot_position,
+        robot_orientation,
+        force_profile
+    ) = quadruped_jump_sweep(
+        param_name=param_name, 
+        param_value=param_value,
+        motion=motion
+    )
+        
+        # Store results
+        results['param_values'].append(param_value)
+        results['forward_displacement'].append(forward_disp)
+        results['lateral_displacement'].append(lateral_disp)
+        results['yaw_change'].append(yaw_change)
+        results['stability_score'].append(stability)
+
+        plot_force_profile(
+        time_data,
+        phase_data,
+        force_data,
+        contacts_data,
+        force_profile,
+        robot_position,
+        robot_orientation
+    )
+    
+    # Print summary
+    print("\n" + "="*60)
+    print("PARAMETER SWEEP RESULTS")
+    print("="*60)
+    print(f"{param_name:<15} {'Forward X (m)':<15} {'Lateral Y (m)':<15} {'Yaw (°)':<15} {'Stability (σ)':<15}")
+    print("-"*60)
+    for i in range(len(results['param_values'])):
+        print(f"{results['param_values'][i]:<15.2f} {results['forward_displacement'][i]:<15.3f} "
+              f"{results['lateral_displacement'][i]:<15.3f} {results['yaw_change'][i]:<15.2f} "
+              f"{results['stability_score'][i]:<15.4f}")
+    
+    # Plot results
+    plot_parameter_sweep(results)
+    
+    return results
 
 
 def plot_parameter_sweep(results):
     """Plot the results of parameter sweep"""
-    fig, axes = plt.subplots(3, 1, figsize=(10, 10))
+    fig, axes = plt.subplots(4, 1, figsize=(10, 12))
     
     param_name = results['param_name']
     param_values = results['param_values']
@@ -601,6 +742,14 @@ def plot_parameter_sweep(results):
     ax3.set_title(f'Yaw Change vs {param_name}')
     ax3.grid(True, alpha=0.3)
     
+    # Stability score vs parameter
+    ax4 = axes[3]
+    ax4.plot(param_values, results['stability_score'], 'o-m', linewidth=2, markersize=8)
+    ax4.set_xlabel(f'{param_name}')
+    ax4.set_ylabel('Stability Score')
+    ax4.set_title(f'Stability Score vs {param_name}')
+    ax4.grid(True, alpha=0.3)
+    
     plt.tight_layout()
     
     image_dir = 'images'
@@ -609,7 +758,6 @@ def plot_parameter_sweep(results):
     plt.savefig(os.path.join(image_dir, f'parameter_sweep_{param_name}.png'), dpi=150)
     print(f"\nParameter sweep plot saved as 'images/parameter_sweep_{param_name}.png'")
     plt.show()
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Quadruped jumping simulation with parameter sweep')
