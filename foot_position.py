@@ -112,7 +112,7 @@ def test_foot_height():
         print(f"Avg roll: {avg_roll:.3f} rad ({np.rad2deg(avg_roll):.1f}°)")
     
         # Plot results
-    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4))
 
     # Plot 1: Forward Distance vs Foot Height
     ax1 = axes[0]
@@ -265,7 +265,7 @@ def test_hip_length():
         print(f"Avg roll: {avg_roll:.3f} rad ({np.rad2deg(avg_roll):.1f}°)")
     
      # Plot results
-    fig, axes = plt.subplots(1, 3, figsize=(14, 5))
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4))
     
     
     # Plot 1: Forward Distance vs Hip Length
@@ -280,7 +280,7 @@ def test_hip_length():
 
     # Plot 2: Lateral Deviation vs Hip Length
     ax2 = axes[1]
-    ax2.plot(results['hip_length'], results['lateral_deviation'], 'co-', linewidth=2, markersize=8)
+    ax2.plot(results['hip_length'], results['lateral_deviation'], 'bo-', linewidth=2, markersize=8)
     ax2.set_xlabel('Hip Length (m)', fontsize=12)
     ax2.set_ylabel('Lateral Deviation (m)', fontsize=12)
     ax2.set_title('Lateral Deviation vs Hip Length', fontsize=14)
@@ -329,5 +329,5 @@ def test_hip_length():
     return results
 
 if __name__== "__main__":
-    # results = test_foot_height()
+    results = test_foot_height()
     results = test_hip_length()
