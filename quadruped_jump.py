@@ -30,7 +30,7 @@ def quadruped_jump(motion: str = 'forward'):
     hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=100)
+        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=59.39, Fy=0, Fz=105.8)
     elif motion == 'lateral_left':
         force_profile = FootForceProfile(f0=2, f1=0.5, Fx=0, Fy=50, Fz=70)
         # NEEDS TO TUNE
@@ -73,6 +73,10 @@ def quadruped_jump(motion: str = 'forward'):
         force_data.append(force_profile.force().copy())
         contacts_data.append(np.any(simulator.get_foot_contacts()))
         robot_position.append(simulator.get_base_position())
+        if (simulator.get_base_position()[2] < .06):
+            print("Robot fell, stopping simulation")
+            
+
         robot_orientation.append(simulator.get_base_orientation_roll_pitch_yaw())
         ### END ADDED ###
 
@@ -110,8 +114,8 @@ def nominal_position(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
     Kp: np.ndarray = np.array([500.0, 500.0, 300.0]),
-    Kd: np.ndarray = np.array([30.0, 30.0, 20.0]),
-    foot_height: float = 0.25,
+    Kd: np.ndarray = np.array([40.0, 40.0, 30.0]),
+    foot_height: float = 0.15,
     hip_length: float = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 ) -> np.ndarray:
     # All motor torques are in a single array
