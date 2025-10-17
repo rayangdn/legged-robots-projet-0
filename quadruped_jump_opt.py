@@ -39,7 +39,7 @@ def quadruped_jump_optimization(motion: str = 'forward'):
 
     # Run the optimization
     # You can change the number of trials here
-    study.optimize(objective, n_trials=5)
+    study.optimize(objective, n_trials=20)
 
     # Close the simulation
     simulator.close()
@@ -60,7 +60,10 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> flo
 
     Kp = np.array([500.0, 500.0, 300.0])
     Kd = np.array([40.0, 40.0, 30.0])
+    Kp = np.array([500.0, 500.0, 300.0])
+    Kd = np.array([40.0, 40.0, 30.0])
     Kvmc = 50
+    foot_height = 0.15
     foot_height = 0.15 
     hip_length = 0.0838
 
@@ -93,9 +96,19 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> flo
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()  # TODO: determine how long a jump takes
     n_steps = int(n_jumps * jump_duration / sim_options.timestep)
 
+    ### ADDED
+    robot_position = []
+    robot_orientation = []
+    ### END ADDED
+
     for _ in range(n_steps):
         # Step the oscillator
         force_profile.step(sim_options.timestep)
+
+        ### ADDED
+        robot_position.append(simulator.get_base_position())
+        robot_orientation.append(simulator.get_base_orientation_roll_pitch_yaw())
+        ### END ADDED
 
         # Compute torques as motor targets (reuses your controller functions)
         # OPTIONAL: add potential extra controller parameters here
@@ -115,9 +128,28 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> flo
 
     # TODO: implement an objective function and return its value
     # Note: the objective function is maximized!
-    final_base_pos = simulator.get_base_position()
+    robot_position = np.array(robot_position) # [x, y, z]
+    robot_orientation = np.array(robot_orientation)  # [roll, pitch, yaw]
 
-    return final_base_pos[0]  # Maximize forward position NEED TO CHANGE BASED ON MOTION
+    if motion == 'forward':
+        forward_distance = robot_position[-1, 0] - robot_position[0, 0]
+        lateral_deviation = np.std(robot_position[:, 1])
+        roll, pitch, yaw = np.std(robot_orientation[:, 0]), np.std(robot_orientation[:, 1]), np.std(robot_orientation[:, 2])
+        fell = np.min(robot_position[:, 2]) < 0.06  # Fell if z < 0.06m
+        print(f"Trial {trial.number}: Forward Distance = {forward_distance:.3f}, Lateral Deviation STD = {lateral_deviation:.3f}, Roll STD = {roll:.3f}, Pitch STD = {pitch:.3f}, Fell = {fell}")
+
+        # Compute the objective value
+        objective = forward_distance - 2.0 * lateral_deviation - 1.0 * (roll + pitch + yaw) - 5.0 * fell
+    elif motion == 'lateral_left':
+        pass
+    elif motion == 'lateral_right':
+        pass
+    elif motion == 'twist_clockwise' or motion == 'twist_counterclockwise':
+        pass
+    else:
+        raise ValueError(f"Unknown motion type: {motion}")
+    
+    return objective # Return the computed objective value
 
 
 if __name__ == "__main__":
