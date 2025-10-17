@@ -283,7 +283,7 @@ def test_hip_length():
     ax2.plot(results['hip_length'], results['lateral_deviation'], 'co-', linewidth=2, markersize=8)
     ax2.set_xlabel('Hip Length (m)', fontsize=12)
     ax2.set_ylabel('Lateral Deviation (m)', fontsize=12)
-    ax2.set_title('Y-Axis Stability vs Hip Length', fontsize=14)
+    ax2.set_title('Lateral Deviation vs Hip Length', fontsize=14)
     ax2.grid(True, alpha=0.3)
     ax2.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
     ax2.legend()
