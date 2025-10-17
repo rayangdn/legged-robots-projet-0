@@ -15,7 +15,7 @@ def quadruped_jump(motion: str = 'forward'):
     sim_options = SimulationOptions(
         on_rack=False,  # Whether to suspend the robot in the air (helpful for debugging)
         render=True,  # Whether to use the GUI visualizer (slower than running in the background)
-        record_video=False,  # Whether to record a video to file (needs render=True)
+        record_video=True,  # Whether to record a video to file (needs render=True)
         tracking_camera=True,  # Whether the camera follows the robot (instead of free)
     )
     simulator = QuadSimulator(sim_options)
@@ -28,7 +28,7 @@ def quadruped_jump(motion: str = 'forward'):
     hip_length = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=3.5, f1=1, Fx=50, Fy=0, Fz=100)
+        force_profile = FootForceProfile(f0=2.0980 , f1=1.0987 , Fx=48.7270 , Fy=0, Fz=127.5357 )
     elif motion == 'lateral_left':
         force_profile = FootForceProfile(f0=1.5, f1=1, Fx=0, Fy=50, Fz=160)
         # NEEDS TO TUNE
@@ -115,7 +115,7 @@ def nominal_position(
     # OPTIONAL: add potential controller parameters here (e.g., gains)
     Kp: np.ndarray = np.array([500.0, 500.0, 300.0]),
     Kd: np.ndarray = np.array([30.0, 30.0, 20.0]),
-    foot_height: float = 0.25,
+    foot_height: float = 0.15,
     hip_length: float = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 ) -> np.ndarray:
     # All motor torques are in a single array
@@ -492,9 +492,9 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
     if motion == 'forward':
         default_params.update({'Fx': 50, 'Fy': 0, 'Fz': 100})
     elif motion == 'lateral_left':
-        default_params.update({'Fx': 0, 'Fy': 50, 'Fz': 100})
+        default_params.update({'f0': 4, 'f1': 0.9, 'Fx': 0, 'Fy': 50, 'Fz': 80})
     elif motion == 'lateral_right':
-        default_params.update({'Fx': 0, 'Fy': -50, 'Fz': 100})
+        default_params.update({'Fx': 0, 'Fy': -50, 'Fz': 80})
     elif motion in ['twist_clockwise', 'twist_counterclockwise']:
         default_params.update({'Fx': 0, 'Fy': 50, 'Fz': 100})
 
@@ -505,7 +505,7 @@ def quadruped_jump_sweep(param_name='Fx', param_value=100, motion='forward'):
     force_profile = FootForceProfile(**default_params)
 
     # Simulation time
-    n_jumps = 15
+    n_jumps = 25
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()
     total_time = (n_jumps + 0.5) * jump_duration
     n_steps = int(total_time / sim_options.timestep)
@@ -713,6 +713,23 @@ def calculate_stability_score(time_data, robot_orientation, robot_position, forc
         print(f"σ_pitch = {sigma_pitch:.4f} rad")
         print(f"Stability score: {stability:.4f}\n")
         print(f"YAWWWW = {yaw_avg_abs:.4f}\n")
+    elif motion in ["lateral_rigth", "lateral_left"]:
+        sigma_roll = np.sqrt(np.mean(roll**2))
+        sigma_pitch = np.sqrt(np.mean(pitch**2))
+        sigma_yaw = np.sqrt(np.mean(yaw**2))
+
+       
+        roll_weight = 0.5
+        pitch_weight = 1.0
+        yaw_weight = 1.0
+
+        stability = 1.0 / (1.0 + roll_weight * sigma_roll + pitch_weight * sigma_pitch + yaw_weight * sigma_yaw)
+
+        print("\n=== Lateral Stability Analysis ===")
+        print(f"σ_roll  = {sigma_roll:.4f} rad (weighted x{roll_weight})")
+        print(f"σ_pitch = {sigma_pitch:.4f} rad (weighted x{pitch_weight})")
+        print(f"σ_yaw   = {sigma_yaw:.4f} rad (weighted x{yaw_weight})")
+        print(f"Stability = {stability:.4f}\n")
         
     else:
         # For forward/lateral: standard stability based on roll/pitch
@@ -727,6 +744,8 @@ def calculate_stability_score(time_data, robot_orientation, robot_position, forc
         print(f"σ_pitch = {sigma_pitch:.4f} rad")
         print(f"σ_yaw   = {sigma_yaw:.4f} rad")
         print(f"Stability = {stability:.4f}\n")
+
+    
     return stability
 
 
@@ -744,9 +763,9 @@ def run_parameter_sweep(param_name='Fx', motion='forward'):
     elif param_name == 'Fy':
         param_values = np.arange(50, 190, 10)
     elif param_name == 'Fz':
-        param_values = np.arange(100, 145, 5)
+        param_values = np.arange(80, 145, 5)
     elif param_name == 'f0':
-        param_values = np.arange(1, 5, 0.5)
+        param_values = np.arange(1, 8, 0.5)
     elif param_name == 'f1':
         param_values = np.arange(0.8, 1.7, 0.1)
     else:
