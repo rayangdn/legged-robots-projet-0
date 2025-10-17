@@ -24,16 +24,16 @@ def quadruped_jump(motion: str = 'forward'):
     Kp = np.array([400.0, 400.0, 400.0])
     Kd = np.array([8.0, 8.0, 8.0])
     Kd_joint = np.array([0.8, 0.8, 0.8])
-    Kvmc = 200.0
+    Kvmc = 1000.0
 
     # Nominal position tuned using parameters sweep
     foot_height = 0.1
-    hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
+    hip_length = 0.1 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.4, f1=0.6, Fx=140, Fy=0, Fz=240) # tuned using parameters sweep
+        force_profile = FootForceProfile(f0=1.4, f1=0.6, Fx=140, Fy=0, Fz=240) 
     elif motion == 'lateral_left':
-        force_profile = FootForceProfile(f0=2, f1=0.5, Fx=0, Fy=50, Fz=70)
+        force_profile = FootForceProfile(f0=1.4, f1=0.6, Fx=0, Fy=100, Fz=200)
         # NEEDS TO TUNE
     elif motion == 'lateral_right':
         force_profile = FootForceProfile(f0=2, f1=2, Fx=12, Fy=-50, Fz=100)
@@ -43,8 +43,8 @@ def quadruped_jump(motion: str = 'forward'):
         raise ValueError(f"Unknown motion type: {motion}")
     
     # Determine number of jumps to simulate
-    n_jumps = 1 # Feel free to change this number
-    jump_duration = force_profile.impulse_duration() + force_profile.idle_duration() + 0.5  # TODO: determine how long a jump takes
+    n_jumps = 10 # Feel free to change this number
+    jump_duration = force_profile.impulse_duration() + force_profile.idle_duration() # TODO: determine how long a jump takes
     n_steps = int(n_jumps * jump_duration / sim_options.timestep)
     
     ### ADDED ###
@@ -223,7 +223,7 @@ def apply_force_profile(
 
 def plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position, robot_orientation):
     force_data = np.array(force_data)
-    fig, axes = plt.subplots(5, 1, figsize=(15, 10))
+    fig, axes = plt.subplots(4, 1, figsize=(15, 10))
     
     # Plot 1: Phase over time
     ax1 = axes[0]
@@ -252,37 +252,26 @@ def plot_force_profile(time_data, phase_data, force_data, contacts_data, force_p
     ax2.legend(loc='upper right')
     ax2.grid(True, alpha=0.3)
     
-    # Plot 3: Ground contact
+
     ax3 = axes[2]
-    ax3.fill_between(time_data, 0, 1, 
-                     where=contacts_data, 
-                     alpha=0.5, color='brown', label='On ground')
+    ax3.plot(time_data, np.array(robot_position)[:, 0], 'm-', label='Robot X Position', linewidth=2)
+    ax3.plot(time_data, np.array(robot_position)[:, 1], 'c-', label='Robot Y Position', linewidth=2)
+    ax3.plot(time_data, np.array(robot_position)[:, 2], 'y-', label='Robot Z Position', linewidth=2)
     ax3.set_xlabel('Time (s)')
-    ax3.set_ylabel('Ground Contact')
-    ax3.set_title('Ground Contact Status')
-    ax3.set_ylim([0, 1])
+    ax3.set_ylabel('Robot Position (m)')
+    ax3.set_title('Robot Position')
     ax3.legend(loc='upper right')
     ax3.grid(True, alpha=0.3)
 
     ax4 = axes[3]
-    ax4.plot(time_data, np.array(robot_position)[:, 0], 'm-', label='Robot X Position', linewidth=2)
-    ax4.plot(time_data, np.array(robot_position)[:, 1], 'c-', label='Robot Y Position', linewidth=2)
-    ax4.plot(time_data, np.array(robot_position)[:, 2], 'y-', label='Robot Z Position', linewidth=2)
+    ax4.plot(time_data, np.array(robot_orientation)[:, 0], 'm-', label='Robot Roll', linewidth=2)
+    ax4.plot(time_data, np.array(robot_orientation)[:, 1], 'c-', label='Robot Pitch', linewidth=2)
+    ax4.plot(time_data, np.array(robot_orientation)[:, 2], 'y-', label='Robot Yaw', linewidth=2)
     ax4.set_xlabel('Time (s)')
-    ax4.set_ylabel('Robot Position (m)')
-    ax4.set_title('Robot Position')
+    ax4.set_ylabel('Robot Orientation (rad)')
+    ax4.set_title('Robot Orientation')
     ax4.legend(loc='upper right')
     ax4.grid(True, alpha=0.3)
-
-    ax5 = axes[4]
-    ax5.plot(time_data, np.array(robot_orientation)[:, 0], 'm-', label='Robot Roll', linewidth=2)
-    ax5.plot(time_data, np.array(robot_orientation)[:, 1], 'c-', label='Robot Pitch', linewidth=2)
-    ax5.plot(time_data, np.array(robot_orientation)[:, 2], 'y-', label='Robot Yaw', linewidth=2)
-    ax5.set_xlabel('Time (s)')
-    ax5.set_ylabel('Robot Orientation (rad)')
-    ax5.set_title('Robot Orientation')
-    ax5.legend(loc='upper right')
-    ax5.grid(True, alpha=0.3)
 
     image_dir = 'images'
     if not os.path.exists(image_dir):
