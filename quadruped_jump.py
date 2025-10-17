@@ -31,7 +31,7 @@ def quadruped_jump(motion: str = 'forward'):
     hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=100, Fy=0, Fz=150)
+        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=120, Fy=0, Fz=200)
 
     elif motion == 'lateral_left':
         hip_length = 0.1 # increase hip length for lateral jumps
