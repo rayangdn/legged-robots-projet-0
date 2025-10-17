@@ -60,11 +60,8 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> flo
 
     Kp = np.array([500.0, 500.0, 300.0])
     Kd = np.array([40.0, 40.0, 30.0])
-    Kp = np.array([500.0, 500.0, 300.0])
-    Kd = np.array([40.0, 40.0, 30.0])
     Kvmc = 50
     foot_height = 0.15
-    foot_height = 0.15 
     hip_length = 0.0838
 
     # TODO: pick optimization variables
@@ -76,6 +73,7 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> flo
         f0_variable = trial.suggest_float(name="f0", low=1.5, high=1.9)
         f1_variable = trial.suggest_float(name="f1", low=0.8, high=1.2)
         force_profile = FootForceProfile(f0=f0_variable, f1=f1_variable, Fx=Fx_variable, Fy=0, Fz=Fz_variable)
+        
     elif motion == 'lateral_left':
         pass
     elif motion == 'lateral_right':
@@ -130,16 +128,21 @@ def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> flo
     # Note: the objective function is maximized!
     robot_position = np.array(robot_position) # [x, y, z]
     robot_orientation = np.array(robot_orientation)  # [roll, pitch, yaw]
+    forward_distance = abs(robot_position[-1, 0] - robot_position[0, 0])
+    lateral_distance = abs(robot_position[-1, 1] - robot_position[0, 1])
+    roll, pitch, yaw = np.std(robot_orientation[:, 0]), np.std(robot_orientation[:, 1]), np.std(robot_orientation[:, 2])
+    fell = np.min(robot_position[:, 2]) < 0.06  # Fell if center of mass < 0.06m
+    objective = forward_distance - 2.0 * lateral_distance - 1.0 * (roll + pitch + yaw) - 5.0 * fell
 
     if motion == 'forward':
-        forward_distance = robot_position[-1, 0] - robot_position[0, 0]
-        lateral_deviation = np.std(robot_position[:, 1])
-        roll, pitch, yaw = np.std(robot_orientation[:, 0]), np.std(robot_orientation[:, 1]), np.std(robot_orientation[:, 2])
-        fell = np.min(robot_position[:, 2]) < 0.06  # Fell if z < 0.06m
+        
+        
+        
+        
         print(f"Trial {trial.number}: Forward Distance = {forward_distance:.3f}, Lateral Deviation STD = {lateral_deviation:.3f}, Roll STD = {roll:.3f}, Pitch STD = {pitch:.3f}, Fell = {fell}")
 
         # Compute the objective value
-        objective = forward_distance - 2.0 * lateral_deviation - 1.0 * (roll + pitch + yaw) - 5.0 * fell
+        
     elif motion == 'lateral_left':
         pass
     elif motion == 'lateral_right':

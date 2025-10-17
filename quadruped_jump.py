@@ -21,16 +21,17 @@ def quadruped_jump(motion: str = 'forward'):
     simulator = QuadSimulator(sim_options)
 
     # TODO: set parameters for the foot force profile here
-    Kp = np.array([500.0, 500.0, 300.0])
-    Kd = np.array([40.0, 40.0, 30.0])
-    Kvmc = 50.0
+    Kp = np.array([400.0, 400.0, 400.0])
+    Kd = np.array([8.0, 8.0, 8.0])
+    Kd_joint = np.array([0.8, 0.8, 0.8])
+    Kvmc = 200.0
 
     # Nominal position tuned using parameters sweep
-    foot_height = 0.15
+    foot_height = 0.1
     hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.7, f1=1, Fx=150, Fy=0, Fz=120) # tuned using parameters sweep
+        force_profile = FootForceProfile(f0=1.4, f1=0.6, Fx=140, Fy=0, Fz=240) # tuned using parameters sweep
     elif motion == 'lateral_left':
         force_profile = FootForceProfile(f0=2, f1=0.5, Fx=0, Fy=50, Fz=70)
         # NEEDS TO TUNE
@@ -42,8 +43,8 @@ def quadruped_jump(motion: str = 'forward'):
         raise ValueError(f"Unknown motion type: {motion}")
     
     # Determine number of jumps to simulate
-    n_jumps = 15  # Feel free to change this number
-    jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()  # TODO: determine how long a jump takes
+    n_jumps = 1 # Feel free to change this number
+    jump_duration = force_profile.impulse_duration() + force_profile.idle_duration() + 0.5  # TODO: determine how long a jump takes
     n_steps = int(n_jumps * jump_duration / sim_options.timestep)
     
     ### ADDED ###
@@ -57,7 +58,7 @@ def quadruped_jump(motion: str = 'forward'):
     current_time = 0.0
     ### END ADDED ###
 
-    for steps in range(n_steps):
+    for step in range(n_steps):
         # If the simulator is closed, stop the loop
         if not simulator.is_connected():
             break
@@ -73,10 +74,6 @@ def quadruped_jump(motion: str = 'forward'):
         force_data.append(force_profile.force().copy())
         contacts_data.append(np.any(simulator.get_foot_contacts()))
         robot_position.append(simulator.get_base_position())
-        if (simulator.get_base_position()[2] < .06):
-            print("Robot fell, stopping simulation")
-            
-
         robot_orientation.append(simulator.get_base_orientation_roll_pitch_yaw())
         ### END ADDED ###
 
@@ -90,15 +87,14 @@ def quadruped_jump(motion: str = 'forward'):
         tau = np.zeros(N_JOINTS * N_LEGS)
 
         # TODO: implement the functions below, and add potential controller parameters as function parameters here
-        tau += nominal_position(simulator, Kp, Kd, foot_height, hip_length)
+        tau += nominal_position(simulator, Kp, Kd, Kd_joint, foot_height, hip_length)
         tau += apply_force_profile(simulator, force_profile, motion)
         tau += gravity_compensation(simulator)
         
         # If touching the ground, add virtual model
-        on_ground = np.any(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground?
+        on_ground = np.all(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground?
         if on_ground:
-            tau += virtual_model(simulator, Kvmc)
-            
+            tau += virtual_model(simulator, Kvmc)          
 
         # Set the motor commands and step the simulation
         simulator.set_motor_targets(tau)
@@ -107,14 +103,18 @@ def quadruped_jump(motion: str = 'forward'):
     # Close the simulation
     simulator.close()
 
+    robot_position = np.array(robot_position) # [x, y, z]  
+    print(robot_position[-1, 0] - robot_position[0, 0])
+
     # OPTIONAL: add additional functions here (e.g., plotting)
-    plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position, robot_orientation)
+    # plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position, robot_orientation)
 
 def nominal_position(
     simulator: QuadSimulator,
     # OPTIONAL: add potential controller parameters here (e.g., gains)
-    Kp: np.ndarray = np.array([500.0, 500.0, 300.0]),
-    Kd: np.ndarray = np.array([40.0, 40.0, 30.0]),
+    Kp: np.ndarray = np.array([400.0, 400.0, 400.0]),
+    Kd: np.ndarray = np.array([8.0, 8.0, 8.0]),
+    Kd_joint : np.ndarray = np.array([0.8, 0.8, 0.8]),
     foot_height: float = 0.15,
     hip_length: float = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 ) -> np.ndarray:
@@ -125,16 +125,24 @@ def nominal_position(
 
         # TODO: compute nominal position torques for leg_id
 
-        if leg_id in [0, 2]:  # Right legs
+        if leg_id in [0, 2]:  # Right legs (FR, RR)
             p_des = np.array([0, -hip_length, -foot_height])
-        else:  # Left legs
+        else:  # Left legs (FL, RL)
             p_des = np.array([0, hip_length, -foot_height])
 
         J, p = simulator.get_jacobian_and_position(leg_id)
         qd = simulator.get_motor_velocities(leg_id)
         v = J @ qd  
-        tau_i = J.T @ (Kp * (p_des - p) - Kd * v)
 
+        # Cartesian PD control
+        cartesian_control = J.T @ (Kp * (p_des - p) - Kd * v)
+
+        # Joint damping
+        joint_damping = -Kd_joint * qd
+
+        # Total impedance torque 
+        tau_i = cartesian_control + joint_damping
+        
         # Store in torques array
         tau[leg_id * N_JOINTS : leg_id * N_JOINTS + N_JOINTS] = tau_i
     return tau
@@ -147,13 +155,10 @@ def virtual_model(
 ) -> np.ndarray:
     # All motor torques are in a single array
     tau = np.zeros(N_JOINTS * N_LEGS)
-
-    ### ADDED ###
     R = simulator.get_base_orientation_matrix()
     P = R @ np.array([[ 1,  1, -1, -1], [-1,  1, -1,  1], [ 0,  0,  0,  0]])
     F_vmc = np.zeros((3, 4))
     F_vmc[2, :] = Kvmc * np.array([0, 0, 1]) @ P
-    ### END ADDED ###
 
     for leg_id in range(N_LEGS):
 
@@ -172,11 +177,8 @@ def gravity_compensation(
 ) -> np.ndarray:
     # All motor torques are in a single array
     tau = np.zeros(N_JOINTS * N_LEGS)
-
-    # ADDED ###
     mass = simulator.get_mass()
     F_gravity_per_leg = np.array([0, 0, -mass * 9.81 / N_LEGS])
-    ### END ADDED ###
 
     for leg_id in range(N_LEGS):
         
@@ -198,10 +200,7 @@ def apply_force_profile(
 ) -> np.ndarray:
     # All motor torques are in a single array
     tau = np.zeros(N_JOINTS * N_LEGS)
-
-    # ADDED ###
     F_base = force_profile.force()
-    ### END ADDED ###
 
     for leg_id in range(N_LEGS):
 

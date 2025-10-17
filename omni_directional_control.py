@@ -16,7 +16,7 @@ def test_omni_directional_control(motion: str = 'forward'):
         Fzs = [50, 60, 70, 80, 90, 100, 120, 140, 150, 160, 170, 180, 190, 200]
         f0s = [1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2, 2.3]
         f1s = [0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8]
-        current_test = 'f1'
+        current_test = 'Fx'
 
     elif motion == 'lateral_left':
         force_profile = FootForceProfile(f0=2, f1=0.5, Fx=0, Fy=50, Fz=70)
