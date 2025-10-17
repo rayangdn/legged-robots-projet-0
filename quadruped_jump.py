@@ -25,12 +25,12 @@ def quadruped_jump(motion: str = 'forward'):
     Kd = np.array([40.0, 40.0, 30.0])
     Kvmc = 50.0
 
-    # Nominal position parameters (tuned)
+    # Nominal position tuned using parameters sweep
     foot_height = 0.15
     hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=100)
+        force_profile = FootForceProfile(f0=1.7, f1=1, Fx=150, Fy=0, Fz=120) # tuned using parameters sweep
     elif motion == 'lateral_left':
         force_profile = FootForceProfile(f0=2, f1=0.5, Fx=0, Fy=50, Fz=70)
         # NEEDS TO TUNE
@@ -42,7 +42,7 @@ def quadruped_jump(motion: str = 'forward'):
         raise ValueError(f"Unknown motion type: {motion}")
     
     # Determine number of jumps to simulate
-    n_jumps = 10  # Feel free to change this number
+    n_jumps = 15  # Feel free to change this number
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()  # TODO: determine how long a jump takes
     n_steps = int(n_jumps * jump_duration / sim_options.timestep)
     

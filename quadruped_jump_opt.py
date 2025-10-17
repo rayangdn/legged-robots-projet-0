@@ -58,19 +58,21 @@ def quadruped_jump_optimization(motion: str = 'forward'):
 
 def evaluate_jumping(trial: Trial, simulator: QuadSimulator, motion: str) -> float:
 
-    Kp = np.array([300.0, 300.0, 500.0])
-    Kd = np.array([30.0, 30.0, 20.0])
+    Kp = np.array([500.0, 500.0, 300.0])
+    Kd = np.array([40.0, 40.0, 30.0])
     Kvmc = 50
-    foot_height = 0.3 
+    foot_height = 0.15 
     hip_length = 0.0838
 
     # TODO: pick optimization variables
     # The following function creates an optimization variable with given name and lower and upper bounds
     # You can then plug in the value in your controller
     if motion == 'forward':
-        Fx_variable = trial.suggest_float(name="Fx", low=40.0, high=60.0)
-        Fz_variable = trial.suggest_float(name="Fz", low=80.0, high=100.0)
-        force_profile = FootForceProfile(f0=2, f1=1, Fx=Fx_variable, Fy=0, Fz=Fz_variable)
+        Fx_variable = trial.suggest_float(name="Fx", low=140.0, high=160.0)
+        Fz_variable = trial.suggest_float(name="Fz", low=110.0, high=130.0)
+        f0_variable = trial.suggest_float(name="f0", low=1.5, high=1.9)
+        f1_variable = trial.suggest_float(name="f1", low=0.8, high=1.2)
+        force_profile = FootForceProfile(f0=f0_variable, f1=f1_variable, Fx=Fx_variable, Fy=0, Fz=Fz_variable)
     elif motion == 'lateral_left':
         pass
     elif motion == 'lateral_right':
