@@ -24,28 +24,32 @@ def quadruped_jump(motion: str = 'forward'):
     Kp = np.array([400.0, 400.0, 400.0])
     Kd = np.array([8.0, 8.0, 8.0])
     Kd_joint = np.array([0.8, 0.8, 0.8])
-    Kvmc = 1000.0
+    Kvmc = 200.0
 
     # Nominal position tuned using parameters sweep
     foot_height = 0.1
-    hip_length = 0.1 # simulator.config["link_length_hip"] = 0.0838
+    hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.4, f1=0.6, Fx=140, Fy=0, Fz=240) 
+        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=100, Fy=0, Fz=150)
+
     elif motion == 'lateral_left':
-        force_profile = FootForceProfile(f0=1.4, f1=0.6, Fx=0, Fy=100, Fz=200)
-        # NEEDS TO TUNE
+        hip_length = 0.1 # increase hip length for lateral jumps
+        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=-38, Fy=60, Fz=200) 
+
     elif motion == 'lateral_right':
-        force_profile = FootForceProfile(f0=2, f1=2, Fx=12, Fy=-50, Fz=100)
+        hip_length = 0.1
+        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=-38, Fy=-60, Fz=200)
+        
     elif motion == 'twist_clockwise' or motion == 'twist_counterclockwise':
-        force_profile = FootForceProfile(f0=2, f1=1, Fx=0, Fy=100, Fz=100) 
+        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=0, Fy=300, Fz=200) 
     else:
         raise ValueError(f"Unknown motion type: {motion}")
     
     # Determine number of jumps to simulate
     n_jumps = 10 # Feel free to change this number
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration() # TODO: determine how long a jump takes
-    n_steps = int(n_jumps * jump_duration / sim_options.timestep)
+    n_steps = int((n_jumps * jump_duration + 0.6) / sim_options.timestep)
     
     ### ADDED ###
     # Data collection
@@ -94,7 +98,7 @@ def quadruped_jump(motion: str = 'forward'):
         # If touching the ground, add virtual model
         on_ground = np.all(simulator.get_foot_contacts())  # TODO: how do we know we're on the ground?
         if on_ground:
-            tau += virtual_model(simulator, Kvmc)          
+            tau += virtual_model(simulator, Kvmc) 
 
         # Set the motor commands and step the simulation
         simulator.set_motor_targets(tau)
@@ -104,7 +108,10 @@ def quadruped_jump(motion: str = 'forward'):
     simulator.close()
 
     robot_position = np.array(robot_position) # [x, y, z]  
+    print(robot_position[-1, 1] - robot_position[0, 1])
     print(robot_position[-1, 0] - robot_position[0, 0])
+    robot_orientation = np.array(robot_orientation)  # [roll, pitch, yaw]
+    print(robot_orientation[-1, 2] - robot_orientation[0, 2])
 
     # OPTIONAL: add additional functions here (e.g., plotting)
     # plot_force_profile(time_data, phase_data, force_data, contacts_data, force_profile, robot_position, robot_orientation)
@@ -115,7 +122,7 @@ def nominal_position(
     Kp: np.ndarray = np.array([400.0, 400.0, 400.0]),
     Kd: np.ndarray = np.array([8.0, 8.0, 8.0]),
     Kd_joint : np.ndarray = np.array([0.8, 0.8, 0.8]),
-    foot_height: float = 0.15,
+    foot_height: float = 0.1,
     hip_length: float = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 ) -> np.ndarray:
     # All motor torques are in a single array
