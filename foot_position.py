@@ -37,18 +37,19 @@ def test_foot_height():
         )
         simulator = QuadSimulator(sim_options)
 
-        Kp = np.array([500.0, 500.0, 300.0])
-        Kd = np.array([40.0, 40.0, 30.0])
-        Kvmc = 50.0
+        Kp = np.array([400.0, 400.0, 400.0])
+        Kd = np.array([8.0, 8.0, 8.0])
+        Kd_joint = np.array([0.8, 0.8, 0.8])
+        Kvmc = 200.0
         hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
         # Force profile for forward jumping
-        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=100)
+        force_profile = FootForceProfile(f0=1.5, f1=0.5, Fx=100, Fy=0, Fz=200)
 
         # Simulation parameters
-        n_jumps = 15
+        n_jumps = 10
         jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()
-        n_steps = int(n_jumps * jump_duration / sim_options.timestep)
+        n_steps = int((n_jumps * jump_duration  + 0.5) / sim_options.timestep)
 
         # Data collection
         positions = []
@@ -67,12 +68,12 @@ def test_foot_height():
             contacts.append(simulator.get_foot_contacts())
 
             tau = np.zeros(N_JOINTS * N_LEGS)
-            tau += nominal_position(simulator, Kp, Kd, foot_height, hip_length)
+            tau += nominal_position(simulator, Kp, Kd, Kd_joint, foot_height, hip_length)
             tau += apply_force_profile(simulator, force_profile, 'forward')
             tau += gravity_compensation(simulator)
         
 
-            on_ground = np.any(simulator.get_foot_contacts())
+            on_ground = np.all(simulator.get_foot_contacts())
             if on_ground:
                 tau += virtual_model(simulator, Kvmc)
             
@@ -90,7 +91,8 @@ def test_foot_height():
 
         pitch_std = np.std(orientations[:, 1])  # Pitch variation
         roll_std = np.std(orientations[:, 0])   # Roll variation
-        stability_score = 1.0 / (1.0 + pitch_std + roll_std) 
+        yaw_std = np.std(orientations[:, 2])   # Yaw variation
+        stability_score = 1.0 / (1.0 + pitch_std + roll_std + yaw_std)
 
         avg_pitch = np.mean(np.abs(orientations[:, 1]))
         avg_roll = np.mean(np.abs(orientations[:, 0]))
@@ -157,177 +159,6 @@ def test_foot_height():
 
     return results
 
-def test_hip_length():
-    hip_lengths = [0.06, 0.07, 0.0838, 0.09, 0.10, 0.12, 0.14]
-    
-    results = {
-        'hip_length': [],
-        'max_height': [],
-        'forward_distance': [],
-        'lateral_deviation': [],
-        'stability_score': [],
-        'avg_pitch': [],
-        'avg_roll': [],
-        'lateral_deviation': []
-    }
-    
-    # Use best foot height from previous analysis
-    optimal_foot_height = 0.15
-
-    for hip_length in hip_lengths:
-        print(f"\n{'='*50}")
-        print(f"Testing hip_length = {hip_length}m")
-        print(f"{'='*50}")
-
-
-        # Initialize simulation
-        sim_options = SimulationOptions(
-            on_rack=False,
-            render=False,  
-            record_video=False,
-            tracking_camera=True,
-        )
-        simulator = QuadSimulator(sim_options)
-
-        Kp = np.array([500.0, 500.0, 300.0])
-        Kd = np.array([40.0, 40.0, 30.0])
-        Kvmc = 50.0
-
-        # Force profile for forward jumping
-        force_profile = FootForceProfile(f0=1.5, f1=1, Fx=50, Fy=0, Fz=100)
-
-        # Simulation parameters
-        n_jumps = 15
-        jump_duration = force_profile.impulse_duration() + force_profile.idle_duration()
-        n_steps = int(n_jumps * jump_duration / sim_options.timestep)
-
-        # Data collection
-        positions = []
-        orientations = []
-        contacts = []
-
-        for step in range(n_steps):
-            if not simulator.is_connected():
-                break
-
-            force_profile.step(sim_options.timestep)
-
-            # Collect data
-            positions.append(simulator.get_base_position())
-            orientations.append(simulator.get_base_orientation_roll_pitch_yaw())
-            contacts.append(simulator.get_foot_contacts())
-
-            tau = np.zeros(N_JOINTS * N_LEGS)
-            tau += nominal_position(simulator, Kp, Kd, optimal_foot_height, hip_length)
-            tau += apply_force_profile(simulator, force_profile, 'forward')
-            tau += gravity_compensation(simulator)
-        
-
-            on_ground = np.any(simulator.get_foot_contacts())
-            if on_ground:
-                tau += virtual_model(simulator, Kvmc)
-            
-            simulator.set_motor_targets(tau)
-            simulator.step()
-        
-        simulator.close()
-
-                # Analyze results
-        positions = np.array(positions)
-        orientations = np.array(orientations)  # [roll, pitch, yaw]
-        
-        max_height = np.max(positions[:, 2])
-        forward_distance = positions[-1, 0] - positions[0, 0]
-        lateral_deviation = np.std(positions[:, 1])  # Y-axis stability
-        
-        # Stability metrics
-        pitch_std = np.std(orientations[:, 1])  # Pitch variation
-        roll_std = np.std(orientations[:, 0])   # Roll variation
-        stability_score = 1.0 / (1.0 + pitch_std + roll_std + lateral_deviation)  # Higher is more stable
-        
-        avg_pitch = np.mean(np.abs(orientations[:, 1]))
-        avg_roll = np.mean(np.abs(orientations[:, 0]))
-        
-        # Store results
-        results['hip_length'].append(hip_length)
-        results['max_height'].append(max_height)
-        results['forward_distance'].append(forward_distance)
-        results['stability_score'].append(stability_score)
-        results['avg_pitch'].append(avg_pitch)
-        results['avg_roll'].append(avg_roll)
-        results['lateral_deviation'].append(lateral_deviation)
-
-        print(f"Max height: {max_height:.3f}m")
-        print(f"Forward distance: {forward_distance:.3f}m")
-        print(f"Lateral deviation: {lateral_deviation:.4f}m")
-        print(f"Stability score: {stability_score:.3f}")
-        print(f"Avg pitch: {avg_pitch:.3f} rad ({np.rad2deg(avg_pitch):.1f}°)")
-        print(f"Avg roll: {avg_roll:.3f} rad ({np.rad2deg(avg_roll):.1f}°)")
-    
-     # Plot results
-    fig, axes = plt.subplots(1, 3, figsize=(14, 4))
-    
-    
-    # Plot 1: Forward Distance vs Hip Length
-    ax1 = axes[0]
-    ax1.plot(results['hip_length'], results['forward_distance'], 'go-', linewidth=2, markersize=8)
-    ax1.set_xlabel('Hip Length (m)', fontsize=12)
-    ax1.set_ylabel('Forward Distance (m)', fontsize=12)
-    ax1.set_title('Forward Distance vs Hip Length', fontsize=14)
-    ax1.grid(True, alpha=0.3)
-    ax1.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
-    ax1.legend()
-
-    # Plot 2: Lateral Deviation vs Hip Length
-    ax2 = axes[1]
-    ax2.plot(results['hip_length'], results['lateral_deviation'], 'bo-', linewidth=2, markersize=8)
-    ax2.set_xlabel('Hip Length (m)', fontsize=12)
-    ax2.set_ylabel('Lateral Deviation (m)', fontsize=12)
-    ax2.set_title('Lateral Deviation vs Hip Length', fontsize=14)
-    ax2.grid(True, alpha=0.3)
-    ax2.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
-    ax2.legend()
-
-    # Plot 3: Stability Score vs Hip Length
-    ax3 = axes[2]
-    ax3.plot(results['hip_length'], results['stability_score'], 'ro-', linewidth=2, markersize=8)
-    ax3.set_xlabel('Hip Length (m)', fontsize=12)
-    ax3.set_ylabel('Stability Score', fontsize=12)
-    ax3.set_title('Stability vs Hip Length', fontsize=14)
-    ax3.grid(True, alpha=0.3)
-    ax3.axvline(x=0.0838, color='r', linestyle='--', alpha=0.5, label='Default')
-    ax3.legend()
-    
-    plt.tight_layout()
-    plt.savefig('images/hip_length_analysis.png', dpi=150)
-    print("\n\nPlot saved as 'images/hip_length_analysis.png'")
-    plt.show()
-    
-    # Print summary
-    print("\n" + "="*60)
-    print("SUMMARY")
-    print("="*60)
-    best_distance_idx = np.argmax(results['forward_distance'])
-    best_stability_idx = np.argmax(results['stability_score'])
-    best_roll_idx = np.argmin(results['avg_roll'])
-    
-    print(f"\nBest forward distance: {results['forward_distance'][best_distance_idx]:.3f}m")
-    print(f"  at hip_length = {results['hip_length'][best_distance_idx]}m")
-    
-    print(f"\nBest overall stability: {results['stability_score'][best_stability_idx]:.3f}")
-    print(f"  at hip_length = {results['hip_length'][best_stability_idx]}m")
-    
-    print(f"\nBest roll stability: {np.rad2deg(results['avg_roll'][best_roll_idx]):.2f}°")
-    print(f"  at hip_length = {results['hip_length'][best_roll_idx]}m")
-    
-    print(f"\nDefault hip_length (0.0838m) performance:")
-    default_idx = results['hip_length'].index(0.0838)
-    print(f"  Forward distance: {results['forward_distance'][default_idx]:.3f}m")
-    print(f"  Stability score: {results['stability_score'][default_idx]:.3f}")
-    print(f"  Lateral deviation: {results['lateral_deviation'][default_idx]:.4f}m")
-    
-    return results
-
 if __name__== "__main__":
     results = test_foot_height()
-    results = test_hip_length()
+    # results = test_hip_length()

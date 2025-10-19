@@ -31,25 +31,27 @@ def quadruped_jump(motion: str = 'forward'):
     hip_length = 0.0838 # simulator.config["link_length_hip"] = 0.0838
 
     if motion == 'forward':
-        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=120, Fy=0, Fz=200)
+        force_profile = FootForceProfile(f0=1.6, f1=0.7, Fx=140, Fy=0, Fz=300) # 10 consecutive jumps (parameter sweep + fine tuning)
+        # force_profile = FootForceProfile(f0=1.73, f1=0.6, Fx=175.8, Fy=0, Fz=345.4) # Single jump (optuna optimization)
+        # force_profile = FootForceProfile(f0=1.73, f1=0.5, Fx=175.8, Fy=0, Fz=345.0) # fastest forward hopping (optuna optimization)
 
-    elif motion == 'lateral_left':
+    elif motion == 'lateral_left' or motion == 'lateral_right':
         hip_length = 0.1 # increase hip length for lateral jumps
-        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=-38, Fy=60, Fz=200) 
-
-    elif motion == 'lateral_right':
-        hip_length = 0.1
-        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=-38, Fy=-60, Fz=200)
+        #  force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=-38, Fy=60, Fz=200) # 10 consecutive jumps (parameter sweep + fine tuning)
+        force_profile = FootForceProfile(f0=1.56, f1=0.6, Fx=-48.6, Fy=62.1, Fz=247.3) # Single jump (optuna optimization)
+        if motion == 'lateral_right':
+            force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=-38, Fy=-60, Fz=200)
         
     elif motion == 'twist_clockwise' or motion == 'twist_counterclockwise':
-        force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=0, Fy=300, Fz=200) 
+        # force_profile = FootForceProfile(f0=1.5, f1=0.6, Fx=0, Fy=220, Fz=280) # 10 consecutive jumps (parameter sweep + fine tuning)
+        force_profile = FootForceProfile(f0=1.78, f1=0.6, Fx=0, Fy=291.0, Fz=347.0) # Single jump (optuna optimization)
     else:
         raise ValueError(f"Unknown motion type: {motion}")
     
     # Determine number of jumps to simulate
     n_jumps = 10 # Feel free to change this number
     jump_duration = force_profile.impulse_duration() + force_profile.idle_duration() # TODO: determine how long a jump takes
-    n_steps = int((n_jumps * jump_duration + 0.6) / sim_options.timestep)
+    n_steps = int((n_jumps * jump_duration) / sim_options.timestep)
     
     ### ADDED ###
     # Data collection
